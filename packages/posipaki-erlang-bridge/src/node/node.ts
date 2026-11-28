@@ -11,7 +11,7 @@
 // The tables are the whole of the routing: a name a node sends to, and a pid this node minted for a process. A pid for a
 // process it does not serve names nobody here, however well this node knows it.
 
-import type { AnyProcess, Message } from "posipaki";
+import type { AnyProcess, Message, SenderInfo } from "posipaki";
 import type { Channel } from "posipaki/port";
 import { socketChannel } from "posipaki/port/node";
 
@@ -199,6 +199,8 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   const byId = new Map<symbol, AnyProcess>();
   /** How to stop reading each connection's frames. */
   const reading = new Map<Channel<WireMessage>, () => void>();
+  /** The node at the other end of each connection, by the connection: what a term's sender is when the term names none. */
+  const peers = new Map<Channel<WireMessage>, string>();
 
   /** The peers each of this node's processes is linked to, by the process's own id. */
   const linked = new Map<symbol, Set<PidTerm>>();
@@ -356,7 +358,11 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
         there: (pid) => processAt(pid, made),
       }),
     };
-    void process.send(asked);
+    // Who sent it: the pid a registered send names, or the node at the other end when the term names none. The identity
+    // is the address as text, so the same peer is the same sender across every message it sends.
+    const from = control.kind === "regSend" && control.from.kind === "pid" ? control.from : null;
+    const named = from === null ? peers.get(messages) : `${from.node}.${from.id}.${from.serial}`;
+    void process.send(asked, named === undefined ? undefined : { fromName: named, fromId: Symbol.for(named) });
   };
 
   const attach = (messages: Channel<WireMessage>): void => {
@@ -364,6 +370,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     reading.set(messages, messages.onFrame(deliveredOn(messages)));
     messages.onClose(() => {
       reading.delete(messages);
+      peers.delete(messages);
       // Nothing is owed to a watcher that is no longer there: a watch goes with the wire it came in on.
       for (const [key, watch] of watches) {
         if (watch.messages === messages) watches.delete(key);
@@ -551,6 +558,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       });
       // A connection this side opened is read as this node too: a peer answers on it, not on a second one.
       attach(opened.messages);
+      peers.set(opened.messages, opened.peer.name);
       dialled.add(opened.messages);
       return opened;
     })();
@@ -862,6 +870,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
         // A connection that arrived is how a pid on that node is answered: this side sends over this one rather than
         // opening a second, and this node reads what comes back.
         adopt(peer, messages);
+        peers.set(messages, peer.name);
         attach(messages);
       },
       onRefused(error) {

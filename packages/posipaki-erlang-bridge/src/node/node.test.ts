@@ -3,9 +3,9 @@
 // A node on a real socket and a peer on the other end of it: the handshake, the frames, the control message, and one
 // process served under a name and under the pid this node minted for it. Nothing here is a double but the process.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { defineActor, defineMessages } from "posipaki";
+import { defineActor, defineMessages, type SenderInfo } from "posipaki";
 import type { Channel } from "posipaki/port";
 
 import { makeCluster, nodeRef } from "./cluster.ts";
@@ -24,6 +24,7 @@ const PEER_PID = pid(PEER, 42, 0, 9);
 
 /** What the served process heard, in the order it heard it. */
 const heard: EtfTerm[] = [];
+const heardFrom: Array<SenderInfo | undefined> = [];
 const heardArrived = arriving(heard);
 
 /** The process a term names, if it names one: `{Pid, …}` is how a peer says who to answer. */
@@ -39,8 +40,9 @@ const Answerer = defineActor({
   inMessages: defineMessages<EtfTerm>(),
   outMessages: defineMessages<never>(),
   handlers: {
-    async ETF_RAW(asked: EtfTerm) {
+    async ETF_RAW(asked: EtfTerm, sender: SenderInfo) {
       heard.push(asked);
+      heardFrom.push(sender);
       heardArrived.wake();
       const to = namedIn(asked.body);
       if (to === undefined) return;
@@ -129,6 +131,11 @@ function arriving<T>(items: T[]) {
 }
 
 describe("a node", () => {
+  beforeEach(() => {
+    heard.length = 0;
+    heardFrom.length = 0;
+  });
+
   it("hands a term addressed to a served name to its process, with the asker as a reference", async () => {
     const { peer } = await serving();
     await peer.send({
@@ -142,6 +149,22 @@ describe("a node", () => {
     expect(asked?.type).toBe("ETF_RAW");
     // And the pid the term carried is a reference, not an address the process has to spell out.
     expect(namedIn(asked?.body ?? atom(""))?.pid).toEqual(PEER_PID);
+  });
+
+  it("says who sent a term: the pid a registered send names, or the node the connection came from", async () => {
+    const { node, answerer, peer } = await serving();
+    const address = pid(...[PEER, 7, 0, 9] as const);
+    await peer.send({
+      kind: "message",
+      control: { kind: "regSend", from: PEER_PID, to: "answer" },
+      payload: tuple(address, binary(Buffer.from("hi", "utf8"))),
+    });
+    // A plain send names no sender, so the connection is what says which node it came from.
+    await peer.send({ kind: "message", control: { kind: "send", to: node.pidOf(answerer) }, payload: address });
+    await heardArrived.waitFor(2);
+
+    expect(heardFrom[0]).toEqual({ fromName: `${PEER}.42.0`, fromId: Symbol.for(`${PEER}.42.0`) });
+    expect(heardFrom[1]?.fromName).toBe(PEER);
   });
 
   it("sends an answer back over the connection it arrived on, to the pid the term named", async () => {
