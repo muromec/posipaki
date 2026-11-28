@@ -35,6 +35,8 @@ export const Answerer = defineActor({
   name: "answerer",
   inMessages: defineMessages<EtfTerm>(),
   outMessages: defineMessages<never>(),
+  /** What a peer sends with a start is what this process is given; the words it answers carry the address instead. */
+  setup: (_args: readonly VisibleTerm[]) => null,
   methods: {
     /** Answers `hi`, with the pid this process answers at and what it says back. */
     async hi(to: ErlangProcess): Promise<void> {

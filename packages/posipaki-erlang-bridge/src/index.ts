@@ -104,6 +104,9 @@ export {
   type ErlangNode,
   type EtfTerm,
   type NodeOptions,
+  type SpawnExport,
 } from "./node/node.ts";
 
 export { withTimeout } from "./timeout.ts";
+
+export { erlangFunctions, Rex, RPC_NAME, startRpc, type RpcCall, type RpcTable } from "./rpc/rex.ts";

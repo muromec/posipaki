@@ -17,6 +17,7 @@
 
 import { makeCluster } from "../src/node/cluster.ts";
 import { startNode } from "../src/node/node.ts";
+import { erlangFunctions, startRpc } from "../src/rpc/rex.ts";
 import { Answerer } from "./answerer.ts";
 import { cookieOf, nameOf } from "./settings.ts";
 
@@ -48,8 +49,12 @@ async function main(): Promise<void> {
   makeCluster({ epmd: { start: "auto" } });
   const node = await startNode({ self, cookie, host, port });
   // One process, served under this node's name and addressable by its pid: what a peer addresses arrives there.
-  const answerer = await Answerer.spawn(undefined);
+  const answerer = await Answerer.spawn([]);
   node.registerProcess(served, answerer);
+  // A peer may start this process too: the name it asks for is what a spawn request carries.
+  node.exportSpawn("answerer:start/0", Answerer);
+  // Optional: the calls `rpc:call` makes about this node, and nothing else.
+  await startRpc(node, erlangFunctions(node));
   console.log(`${self} listening on ${host}:${node.port}`);
   console.error(`${self} serves ${served} and stays up; ^C stops it`);
 

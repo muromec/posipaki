@@ -123,9 +123,13 @@ function drawCreation(): number {
   return Math.floor(Math.random() * 0x1_0000_0000);
 }
 
+/** An actor definition a peer may start here: what it is given is the terms the spawn request carried. */
+export interface SpawnExport {
+  spawn(args: readonly VisibleTerm[]): Promise<AnyProcess>;
+}
 /** A node this side runs: what it answers to, where it listens, and the processes it serves. */
 export interface ErlangNode {
-  /** The name it answers to on the wire, `name@host`. */
+  /** The name it answers to, `name@host`. */
   readonly name: string;
   /** The incarnation every pid this node mints carries: a pid from another one names nobody here. */
   readonly creation: number;
@@ -136,6 +140,18 @@ export interface ErlangNode {
   readonly port: number;
   /** Registers a process under a name: what another node addresses it by. A name already held is refused. */
   registerProcess(name: string, process: AnyProcess): void;
+  /**
+   * Exports an actor definition under `module:function/arity`, for a peer that asks this node to start it.
+   *
+   * What the request carried is what the definition is given: the terms, in order, as its args.
+   */
+  exportSpawn(name: string, definition: SpawnExport): void;
+  /** The pids this node serves, in the order they were minted. */
+  pids(): PidTerm[];
+  /** The names this node serves. */
+  names(): string[];
+  /** The pid a name is served at, or null when nothing holds it here. */
+  pidOfName(name: string): PidTerm | null;
   /** Serves the processes on a connection whose frames nobody else reads — one this side opened. */
   attach(messages: Channel<WireMessage>): void;
   /** The channel to one node, opened on first use and shared by everything that addresses it. */
@@ -309,6 +325,13 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       void process.stop();
       return;
     }
+    if (control.kind === "spawn") {
+      // A start a peer asked for: the definition is this node's to find, and the answer is a pid it serves or the word.
+      void answerStart(messages, control, said.payload).catch((failure: unknown) => {
+        console.error(`erlang-node: ${self} could not answer a start: ${failure instanceof Error ? failure.message : String(failure)}`);
+      });
+      return;
+    }
     if (control.kind !== "send" && control.kind !== "regSend") return;
 
     const process = control.kind === "regSend" ? (byName.get(control.to) ?? null) : byPid(control.to);
@@ -370,7 +393,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       },
       (failure: unknown) => {
         forget(process);
-        ended(process, failureTerm(failure));
+        ended(process, reasonOf(failure));
       },
     );
   };
@@ -382,6 +405,83 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     }
     byName.set(name, process);
     pidOf(process);
+  };
+
+  /** The actor definitions a peer may ask this node to start, by `module:function/arity`. */
+  const factories = new Map<string, SpawnExport>();
+  /** Exports a definition under the name a spawn request composes from its module, function and arity. */
+  const exportSpawn = (name: string, definition: SpawnExport): void => {
+    if (!/^[a-zA-Z_][\w.]*:[a-zA-Z_]\w*\/\d+$/.test(name)) {
+      throw new Error(`${name} is not a spawn name: a definition is exported as module:function/arity`);
+    }
+    factories.set(name, definition);
+  };
+  /** The pids this node serves, in the order they were minted. */
+  const servedPids = (): PidTerm[] => [...pids.values()];
+  /** The names this node serves. */
+  const servedNames = (): string[] => [...byName.keys()];
+  /** The pid a name is served at, or null when nothing holds it here. */
+  const pidOfName = (name: string): PidTerm | null => {
+    const process = byName.get(name);
+    return process === undefined ? null : pidOf(process);
+  };
+
+  /** Starts what a peer asked for: the pid it got, or the word it was refused with, as the request asked to be told. */
+  const answerStart = async (
+    messages: Channel<WireMessage>,
+    asked: Extract<Control, { kind: "spawn" }>,
+    payload: Term | null,
+  ): Promise<void> => {
+    const options = startOptionsOf(asked.options);
+    const reply = (answer: Term): Promise<void> =>
+      messages.send({
+        kind: "message",
+        control: { kind: "spawnReply", ref: asked.ref, to: asked.from, flags: integer(0), answer },
+        payload: null,
+      });
+    // `{reply, error_only}` is what erpc asks for: a start that worked says nothing, and the caller reads its answer
+    // from the monitor it asked for below.
+    const refuse = async (answer: Term): Promise<void> => {
+      if (options.reply !== "never") await reply(answer);
+    };
+    const call = spawnNameOf(asked.call);
+    if (call === null) {
+      await refuse(tuple(atom("error"), atom("badarg")));
+      return;
+    }
+    const definition = factories.get(`${call.module}:${call.function}/${call.arity}`);
+    if (definition === undefined) {
+      // What erts says when `apply` meets nothing: the module, the function and the arity it looked for.
+      await refuse(
+        tuple(atom("error"), tuple(atom("undef"), tuple(atom(call.module), atom(call.function), integer(call.arity)))),
+      );
+      return;
+    }
+    // What the request carried is what the definition is given: a pid of this node as the process it serves, a pid of
+    // another node as a handle to send to.
+    const args = (payload?.kind === "list" ? payload.items : []).map((arg) =>
+      forHere(arg, { here: (pid) => servedBy(pid), there: (pid) => processAt(pid, made) }),
+    );
+    let started: AnyProcess;
+    try {
+      started = await definition.spawn(args);
+    } catch (failure) {
+      await refuse(tuple(atom("error"), failureTerm(failure)));
+      return;
+    }
+    const pid = pidOf(started);
+    // A start that asks for a monitor reads the answer as `{'DOWN', Ref, process, Pid, Reason}` with the request's own
+    // ref: it is a watch like any other, kept under the ref the caller minted.
+    if (options.monitor && asked.ref.kind === "ref") {
+      watches.set(asked.ref.bytes.toString("hex"), {
+        asked: pid,
+        watcher: asked.from,
+        ref: asked.ref,
+        process: started,
+        messages,
+      });
+    }
+    if (options.reply === "always") await reply(pid);
   };
 
   // ── connecting to another node ────────────────────────────────────────────
@@ -783,6 +883,10 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     creation,
     port: listener.port,
     registerProcess,
+    exportSpawn,
+    pids: servedPids,
+    names: servedNames,
+    pidOfName,
     attach,
     channel,
     send: sendTo,
@@ -835,6 +939,17 @@ function described(control: Control): string {
   return `the pid ${control.to.node}.${control.to.id}`;
 }
 
+/** The reason a process of this node is over: the term it ended with, or an error worded for the protocol. */
+function reasonOf(end: unknown): Term {
+  return isTerm(end) ? end : failureTerm(end);
+}
+
+/** Whether a value is an ETF term: what an actor ends with when it means to say a term as its reason. */
+function isTerm(value: unknown): value is Term {
+  if (typeof value !== "object" || value === null) return false;
+  return typeof Reflect.get(value, "kind") === "string";
+}
+
 /**
  * The failure a process died of, as a peer reads it: `{error, Message}`.
  *
@@ -843,6 +958,37 @@ function described(control: Control): string {
  */
 function failureTerm(failure: unknown): Term {
   return tuple(atom("error"), binary(Buffer.from(failure instanceof Error ? failure.message : String(failure), "utf8")));
+}
+
+/** What a spawn request asks for besides the start: how it is answered, and whether the caller watches it. */
+interface StartOptions {
+  readonly reply: "always" | "error_only" | "never";
+  readonly monitor: boolean;
+}
+
+/** The options a spawn request carries: `{reply, always | error_only | never}` and a monitor, which is how erpc reads. */
+function startOptionsOf(options: Term): StartOptions {
+  let reply: StartOptions["reply"] = "always";
+  let monitor = false;
+  for (const item of options.kind === "list" ? options.items : []) {
+    if (item.kind === "atom" && item.name === "monitor") monitor = true;
+    if (item.kind !== "tuple" || item.items.length !== 2) continue;
+    const [word, value] = item.items;
+    if (word?.kind !== "atom") continue;
+    if (word.name === "monitor") monitor = true;
+    if (word.name === "reply" && value?.kind === "atom" && (value.name === "always" || value.name === "error_only" || value.name === "never")) {
+      reply = value.name;
+    }
+  }
+  return { reply, monitor };
+}
+
+/** The name a spawn request addresses: its module, function and arity, or null when the request carries no such call. */
+function spawnNameOf(call: Term): { module: string; function: string; arity: number } | null {
+  if (call.kind !== "tuple") return null;
+  const [module, fname, arity] = call.items;
+  if (module?.kind !== "atom" || fname?.kind !== "atom" || arity?.kind !== "int") return null;
+  return { module: module.name, function: fname.name, arity: arity.value };
 }
 
 
