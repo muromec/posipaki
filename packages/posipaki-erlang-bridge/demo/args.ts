@@ -21,7 +21,7 @@ export interface Options {
 
 /** What a command line that cannot be read is told. */
 export const USAGE =
-  "usage: posipaki-epmd <host> [--cookie <cookie>] [--node robot] [--to hello_echo] [--self posipaki@<host>] [--message robot]";
+  "usage: posipaki-erlang-bridge <host> [--cookie <cookie>] [--node robot] [--to hello_echo] [--self posipaki@<host>] [--message robot]";
 
 /** The flags this program has. */
 const FLAGS: readonly string[] = ["cookie", "node", "to", "self", "message"];

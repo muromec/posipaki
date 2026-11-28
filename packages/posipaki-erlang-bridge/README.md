@@ -1,4 +1,4 @@
-# posipaki-epmd
+# posipaki-erlang-bridge
 
 Talk to an Erlang node over its own distribution protocol: ask epmd where a node listens, prove a cookie, and exchange
 BEAM terms with it — from an actor, from a client that sends one message, or as a node that answers.
@@ -135,7 +135,7 @@ Bottom up, one file each, each with its own tests:
 - `actor.ts` — a process on another node as an actor here: one body, three makers for where the address comes from.
 - `demo/` — `client.ts` sends one term and prints the answer, `node.ts` serves a process that answers it, `answerer.ts` is
   that process, and `args.ts`/`settings.ts` are the small parts they share.
-- `src/mapper-cli.ts` — the mapper as a program (`posipaki-epmd-mapper`, or `bun src/mapper-cli.ts`). A node with
+- `src/mapper-cli.ts` — the mapper as a program (`posipaki-erlang-bridge-mapper`, or `bun src/mapper-cli.ts`). A node with
   `epmd: { start: "auto" }` runs the same `serveEpmd` inside itself; this is the copy that outlives it.
 
 `bun test` in this directory runs every layer's tests: memory channels for the framing and the meaning, real sockets for

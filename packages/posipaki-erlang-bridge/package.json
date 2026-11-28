@@ -1,5 +1,5 @@
 {
-  "name": "posipaki-epmd",
+  "name": "posipaki-erlang-bridge",
   "version": "0.0.1",
   "description": "Talk to an Erlang node over its own distribution protocol",
   "homepage": "https://posipaki-docs.muromec.nl/",
@@ -11,7 +11,7 @@
     "dist"
   ],
   "type": "module",
-  "bin": { "posipaki-epmd-mapper": "./dist/mapper-cli.js" },
+  "bin": { "posipaki-erlang-bridge-mapper": "./dist/mapper-cli.js" },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

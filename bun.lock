@@ -19,11 +19,14 @@
         "posipaki": "^0.51.0",
       },
     },
-    "packages/posipaki-epmd": {
-      "name": "posipaki-epmd",
+    "packages/posipaki-erlang-bridge": {
+      "name": "posipaki-erlang-bridge",
       "version": "0.0.1",
       "bin": {
-        "posipaki-epmd": "./src/index.ts",
+        "posipaki-erlang-bridge-mapper": "./dist/mapper-cli.js",
+      },
+      "dependencies": {
+        "posipaki": "^0.51.0",
       },
     },
     "packages/remote-bwrap": {
@@ -330,7 +333,7 @@
 
     "posipaki-durable-actor": ["posipaki-durable-actor@workspace:packages/durable-actor"],
 
-    "posipaki-epmd": ["posipaki-epmd@workspace:packages/posipaki-epmd"],
+    "posipaki-erlang-bridge": ["posipaki-erlang-bridge@workspace:packages/posipaki-erlang-bridge"],
 
     "posipaki-remote-bwrap": ["posipaki-remote-bwrap@workspace:packages/remote-bwrap"],
 

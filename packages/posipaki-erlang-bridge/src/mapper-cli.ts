@@ -5,7 +5,7 @@
 // runtimes wants one mapper that outlives all of them — a node starting its own dies with it, and leaves the
 // registrations of the others pointing at a process that is gone.
 //
-//   posipaki-epmd-mapper [--port 4369]
+//   posipaki-erlang-bridge-mapper [--port 4369]
 //
 // A port already in use is another mapper answering there, and taking it over is not this program's to do.
 

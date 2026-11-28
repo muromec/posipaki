@@ -1,4 +1,4 @@
-// ── posipaki-epmd ───────────────────────────────────────────────────────────
+// ── posipaki-erlang-bridge ──────────────────────────────────────────────────
 //
 // Talk to an Erlang node over its own distribution protocol. Bottom up: `frame` cuts packets by the length they
 // announce, `terms` reads and writes BEAM terms, `control` names the control message a distribution message carries,
