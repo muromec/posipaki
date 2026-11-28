@@ -11,7 +11,7 @@
     "dist"
   ],
   "type": "module",
-  "bin": { "posipaki-erlang-bridge-mapper": "./dist/mapper-cli.js" },
+  "bin": { "posipaki-epmd": "./dist/mapper-cli.js" },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
