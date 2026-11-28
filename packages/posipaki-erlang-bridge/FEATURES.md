@@ -87,8 +87,12 @@ pid and by name (`noproc` for an address nobody serves), links, exits, and ticks
   not carried.
 - A name is only a name where this side registers one. A message for a name nothing holds is complained about once and
   dropped, as erts drops one.
+- A start is answered only for what this node exports — `node.exportSpawn("module:function/arity", definition)` — with
+  the terms the request carried as the definition's args; the request's `{reply, always | error_only | never}` and its
+  monitor are read, and a name nothing was exported under answers `{error, {undef, {M, F, A}}}`. A spawn reply carrying
+  a pid is not read by OTP 27's own `erlang:spawn_request/4`; the `{reply, error_only}` and monitor path `rpc:call` uses
+  works. A peer that reports an error to the group leader of a process started here sends a term this side may not read,
+  and that frame is complained about and dropped while the connection carries on.
 - A node of this side does not answer a start: `spawn` asks a node that runs BEAM code, and starting a definition of this
   side at a peer waits on a registry. A peer that reports an error to the group leader of a process started here sends a
-  term this side may not read, and that frame is complained about and dropped while the connection carries on.
-- Ticks are answered, not started.
 - Distribution is not encrypted. The cookie authenticates; it does not protect the traffic.

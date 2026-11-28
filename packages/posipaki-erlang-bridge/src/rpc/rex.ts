@@ -4,7 +4,7 @@
 // answers each call from a promise of its own so that a slow call does not hold the next one.
 //
 // A node of OTP 23 or later does not come here: its `rpc:call` spawns `erpc:execute_call/4` and reads the answer off the
-// process it started. That path is not served yet — see docs/api.md.
+// process it started. That is exported beside `rex` — `erpc:execute_call/4`, see `erpcDefinition`.
 
 import { defineActor, defineMessages } from "posipaki";
 
