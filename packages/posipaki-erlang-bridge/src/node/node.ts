@@ -358,11 +358,9 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
         there: (pid) => processAt(pid, made),
       }),
     };
-    // Who sent it: the pid a registered send names, or the node at the other end when the term names none. The identity
-    // is the address as text, so the same peer is the same sender across every message it sends.
-    const from = control.kind === "regSend" && control.from.kind === "pid" ? control.from : null;
-    const named = from === null ? peers.get(messages) : `${from.node}.${from.id}.${from.serial}`;
-    void process.send(asked, named === undefined ? undefined : { fromName: named, fromId: Symbol.for(named) });
+    // Which node it came from: the one sender fact both kinds of send have between them.
+    const from = peers.get(messages);
+    void process.send(asked, from === undefined ? undefined : { fromName: from, fromId: Symbol.for(from) });
   };
 
   const attach = (messages: Channel<WireMessage>): void => {

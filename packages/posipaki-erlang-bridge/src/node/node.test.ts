@@ -151,7 +151,7 @@ describe("a node", () => {
     expect(namedIn(asked?.body ?? atom(""))?.pid).toEqual(PEER_PID);
   });
 
-  it("says who sent a term: the pid a registered send names, or the node the connection came from", async () => {
+  it("says which node a term came from", async () => {
     const { node, answerer, peer } = await serving();
     const address = pid(...[PEER, 7, 0, 9] as const);
     await peer.send({
@@ -163,7 +163,7 @@ describe("a node", () => {
     await peer.send({ kind: "message", control: { kind: "send", to: node.pidOf(answerer) }, payload: address });
     await heardArrived.waitFor(2);
 
-    expect(heardFrom[0]).toEqual({ fromName: `${PEER}.42.0`, fromId: Symbol.for(`${PEER}.42.0`) });
+    expect(heardFrom[0]).toEqual({ fromName: PEER, fromId: Symbol.for(PEER) });
     expect(heardFrom[1]?.fromName).toBe(PEER);
   });
 
