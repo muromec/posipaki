@@ -35,9 +35,9 @@ export interface ErlangFactory {
   readonly fname: string;
 }
 
-/** A process on another node, and the node that reaches it. */
+/** A process on another node, and the handle to that node. */
 export interface ErlangFound {
-  readonly reach: ErlangNode;
+  readonly node: ErlangNode;
   readonly far: ErlangProcess | ErlangNamedProcess;
 }
 
@@ -70,9 +70,9 @@ export function erlangActor<Args>(
     outMessages: defineMessages<never>(),
 
     async setup(args: Args): Promise<ErlangState> {
-      const { reach, far } = await spec.find(args);
+      const { node, far } = await spec.find(args);
       // An address of this side: a send to a registered name says who sent it, and this is the pid that says it.
-      reach.pidOf(this.self);
+      node.pidOf(this.self);
       // It stands for a process: when that process ends, so does this one, with the same reason. A name ends with the
       // process holding it, and the watch on a name answers the same way.
       void far
@@ -110,16 +110,16 @@ export function makeErlangFactory(
   return erlangActor({
     name: facts.fname,
     find: async (params: readonly VisibleTerm[]) => {
-      const reach = nodeNamed(facts.node.cluster);
-      return { reach, far: await reach.spawn(facts.node, callOf(facts.module, facts.fname, params)) };
+      const node = nodeNamed(facts.node.cluster);
+      return { node, far: await node.spawn(facts.node, callOf(facts.module, facts.fname, params)) };
     },
   });
 }
 
 /** A process another node knows by name: the address a ref and a connect actor are both built for. */
 function named(address: ErlangAddress): ErlangFound {
-  const reach = nodeNamed(address.node.cluster);
-  return { reach, far: processNamed(address.node, address.process, reach) };
+  const node = nodeNamed(address.node.cluster);
+  return { node, far: processNamed(address.node, address.process, node) };
 }
 
 /** `there-spawner/1` as the call it names, refused when the parameters given are not the arity it states. */

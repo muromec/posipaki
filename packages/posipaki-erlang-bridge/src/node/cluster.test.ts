@@ -1,4 +1,4 @@
-// ── a cluster: the name a node is reached in, and the grammar of a name ─────
+// ── a cluster: where nodes are found, and the grammar of a name ─────────────
 //
 // Nothing here has a runtime: what a reference is, how a joined name is spelled, and the one default a cluster carries
 // are the whole of the file.

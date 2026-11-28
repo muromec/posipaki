@@ -68,7 +68,7 @@ interface Serving {
   readonly answerer: Awaited<ReturnType<typeof Answerer.spawn>>;
   readonly peer: Channel<WireMessage>;
   readonly frames: WireMessage[];
-  readonly arrived: { wake(): void; reach(count: number): Promise<void>; when(found: () => boolean): Promise<void> };
+  readonly arrived: { wake(): void; waitFor(count: number): Promise<void>; when(found: () => boolean): Promise<void> };
 }
 
 const running: Array<() => Promise<unknown>> = [];
@@ -118,7 +118,7 @@ function arriving<T>(items: T[]) {
     wake(): void {
       for (const call of woken.splice(0)) call();
     },
-    async reach(count: number): Promise<void> {
+    async waitFor(count: number): Promise<void> {
       while (items.length < count) await new Promise<void>((call) => woken.push(call));
     },
     /** Waits until one of the items satisfies `found`, re-checked on every arrival. */
@@ -136,7 +136,7 @@ describe("a node", () => {
       control: { kind: "regSend", from: PEER_PID, to: "answer" },
       payload: tuple(PEER_PID, binary(Buffer.from("hi", "utf8"))),
     });
-    await heardArrived.reach(1);
+    await heardArrived.waitFor(1);
 
     const asked = heard[0];
     expect(asked?.type).toBe("ETF_RAW");
@@ -151,7 +151,7 @@ describe("a node", () => {
       control: { kind: "regSend", from: PEER_PID, to: "answer" },
       payload: tuple(PEER_PID, binary(Buffer.from("hi", "utf8"))),
     });
-    await arrived.reach(1);
+    await arrived.waitFor(1);
 
     const answer = frames[0];
     expect(answer?.kind).toBe("message");
@@ -162,7 +162,7 @@ describe("a node", () => {
     expect(answer.payload === null ? "" : show(answer.payload)).toContain(SELF);
   });
 
-  it("reaches the same process by the pid the cluster minted for it, and that send carries no sender", async () => {
+  it("sends to the same process by the pid the cluster minted for it, and that send carries no sender", async () => {
     const { node, answerer, peer, frames, arrived } = await serving();
     const address = node.pidOf(answerer);
     await peer.send({
@@ -170,7 +170,7 @@ describe("a node", () => {
       control: { kind: "send", to: address },
       payload: tuple(PEER_PID, binary(Buffer.from("hi", "utf8"))),
     });
-    await arrived.reach(1);
+    await arrived.waitFor(1);
 
     // A send control has no sender field: the term is the only way back, and the process is told none was given.
     expect(heard[0]?.body.kind).toBe("tuple");
@@ -197,7 +197,7 @@ describe("a node", () => {
       control: { kind: "regSend", from: PEER_PID, to: "answer" },
       payload: tuple(PEER_PID, atom("hi")),
     });
-    await arrived.reach(1);
+    await arrived.waitFor(1);
   });
 
   it("stops serving a process that ends", async () => {
@@ -269,9 +269,9 @@ describe("a node", () => {
     await peer.send({ kind: "message", control: { kind: "monitor", from: PEER_PID, to: address, ref }, payload: null });
     // Frames on one connection are read in the order they arrive, so an answer proves the watch was recorded.
     await beat(peer);
-    await arrived.reach(1);
+    await arrived.waitFor(1);
     await answerer.stop();
-    await arrived.reach(2);
+    await arrived.waitFor(2);
 
     expect(frames[1]?.kind === "message" && frames[1].control).toEqual({
       kind: "monitorExit",
@@ -287,9 +287,9 @@ describe("a node", () => {
     const ref = reference(PEER, 10);
     await peer.send({ kind: "message", control: { kind: "monitor", from: PEER_PID, to: atom("answer"), ref }, payload: null });
     await beat(peer);
-    await arrived.reach(1);
+    await arrived.waitFor(1);
     await answerer.stop();
-    await arrived.reach(2);
+    await arrived.waitFor(2);
 
     // A name is what the peer matched this answer against, so a name is what comes back.
     expect(frames[1]?.kind === "message" && frames[1].control).toEqual({
@@ -305,7 +305,7 @@ describe("a node", () => {
     const { peer, frames, arrived } = await serving();
     const ref = reference(PEER, 11);
     await peer.send({ kind: "message", control: { kind: "monitor", from: PEER_PID, to: atom("nobody"), ref }, payload: null });
-    await arrived.reach(1);
+    await arrived.waitFor(1);
 
     expect(frames[0]?.kind === "message" && frames[0].control).toEqual({
       kind: "monitorExit",
@@ -317,7 +317,7 @@ describe("a node", () => {
 
     // The connection is still the peer's: an address nobody answers says nothing about the wire.
     await beat(peer);
-    await heardArrived.reach(1);
+    await heardArrived.waitFor(1);
   });
 
   it("forgets a watch the peer cancelled: the process ends and nothing is said about it", async () => {
@@ -326,16 +326,16 @@ describe("a node", () => {
     const ref = reference(PEER, 12);
     await peer.send({ kind: "message", control: { kind: "monitor", from: PEER_PID, to: address, ref }, payload: null });
     await beat(peer);
-    await arrived.reach(1);
+    await arrived.waitFor(1);
     await peer.send({ kind: "message", control: { kind: "demonitor", from: PEER_PID, to: address, ref }, payload: null });
     await beat(peer);
-    await arrived.reach(2);
+    await arrived.waitFor(2);
     await answerer.stop();
     // A watch set on the same address now is answered `noproc` at once: that frame proves the node has worked through
     // what came before it, so a monitor-exit for the cancelled ref would already have been written.
     const later = reference(PEER, 13);
     await peer.send({ kind: "message", control: { kind: "monitor", from: PEER_PID, to: address, ref: later }, payload: null });
-    await arrived.reach(3);
+    await arrived.waitFor(3);
     // The only thing said afterwards is that answer, and it names the new ref: the cancelled one heard nothing.
     expect(frames).toHaveLength(3);
     const answered = frames[2];
@@ -354,7 +354,7 @@ describe("a node", () => {
     const ref = reference(PEER, 13);
     await peer.send({ kind: "message", control: { kind: "monitor", from: PEER_PID, to: address, ref }, payload: null });
     await beat(peer);
-    await arrived.reach(1);
+    await arrived.waitFor(1);
     // The end and the close happen in one turn: the peer that watched the process reads why it ended, and
     // `noconnection` would be a different fact.
     await answerer.stop();
@@ -371,11 +371,11 @@ describe("a node", () => {
     const ref = reference(PEER, 14);
     await peer.send({ kind: "message", control: { kind: "monitor", from: PEER_PID, to: address, ref }, payload: null });
     await beat(peer);
-    await arrived.reach(1);
+    await arrived.waitFor(1);
 
     // A send carries no sender, and that is all this needs: the term is what makes the handler throw.
     await peer.send({ kind: "message", control: { kind: "send", to: address }, payload: atom("boom") });
-    await arrived.reach(2);
+    await arrived.waitFor(2);
 
     expect(frames[1]?.kind === "message" && frames[1].control).toEqual({
       kind: "monitorExit",
@@ -412,7 +412,7 @@ describe("a node", () => {
 
     // The process still answers, which is what a normal end at the other end of a link owes: nothing.
     await beat(peer);
-    await arrived.reach(1);
+    await arrived.waitFor(1);
   });
 
   it("tells the other end of a link when a process here ends", async () => {
@@ -439,7 +439,7 @@ describe("a node", () => {
     await node.send(address, atom("one"));
     await node.sendReg("answer", nodeRef("robot", "127.0.0.1", CLUSTER), atom("two"), answerer);
 
-    await arrived.reach(2);
+    await arrived.waitFor(2);
     expect(frames[0]?.kind === "message" && frames[0].control).toEqual({ kind: "send", to: address });
     const toName = frames[1];
     expect(toName?.kind === "message" && toName.control.kind === "regSend" && toName.control.to).toBe("answer");

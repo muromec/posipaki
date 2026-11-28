@@ -25,7 +25,7 @@ const TIMEOUT_MS = 10_000;
 
 async function main(argv: string[]): Promise<void> {
   const options = parseArgs(argv);
-  // A node is started even though nobody reaches this one: the connection and the pids are the node's, not a cluster's.
+  // A node is started even though nothing connects to this one: the connection and the pids are the node's, not a cluster's.
   const node = await startNode({
     self: options.self,
     cookie: options.cookie,

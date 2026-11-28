@@ -41,8 +41,6 @@ export interface Connection {
   readonly messages: Channel<WireMessage>;
   /** What the node called itself in its challenge. */
   readonly peer: Peer;
-  /** The port the connection came up on. */
-  readonly port: number;
 }
 
 /** A connection to the node epmd knows as `node` on `host`. */
@@ -68,5 +66,5 @@ export async function open(port: number, options: ConnectionOptions): Promise<Co
       timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     },
   );
-  return { messages, peer, port };
+  return { messages, peer };
 }

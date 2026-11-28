@@ -52,14 +52,14 @@ own end joined.
 
 ## The actor level
 
-`actor.ts` is one actor over one process on another node: what it is given goes to that process. Three makers are the
+`process/actor.ts` is one actor over one process on another node: what it is given goes to that process. Three makers are the
 same body, and the difference is only where the address comes from.
 
 | maker | where the address comes from |
 | --- | --- |
 | `makeErlangRef({node, process})` | written where the definition is |
 | `makeErlangConnect()` | the fork's args, `{node, process}` |
-| `makeErlangFactory({node, module, fname})` | `reach.spawn` starts `module:fname`, and the fork's args are that function's parameters |
+| `makeErlangFactory({node, module, fname})` | `node.spawn` starts `module:fname`, and the fork's args are that function's parameters |
 
 `fname` states the arity, `there-spawner/1`, and a parameter count that disagrees with it is refused before the node is
 asked. A local process may be one of the parameters: it crosses as its pid, which is how a started process is given

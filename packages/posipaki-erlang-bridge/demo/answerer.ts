@@ -1,6 +1,6 @@
 // ── the process a node is served by ─────────────────────────────────────────
 // What a served process looks like from inside: it is handed a term, it prints what it carries, and it answers the
-// process the term itself names — not the one that asked — which is what makes an answer from one node reach a second
+// process the term itself names — not the one that asked — which is what makes an answer from one node arrive at a second
 // one. It never sees an address.
 //
 // A term starts with its opcode, an ask and an answer alike: `{whois, Pid}` asks and `{whois, Pid}` answers, and a bare

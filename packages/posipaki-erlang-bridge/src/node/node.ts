@@ -1,8 +1,8 @@
-// ── a node: what this side serves, and what it reaches ──────────────────────
+// ── a node: what this side serves, and the nodes it connects to ─────────────
 //
-// One module, both directions. A peer reaches the processes served here: a listener, the registration that makes it
-// findable in a mapper, and a table from a name and a pid to a process. This side reaches a peer: a connection per node,
-// the pids it answers at, the watches it sets and the starts it asks for.
+// One module, both directions. A peer connects to the processes served here: a listener, the registration that makes it
+// findable in a mapper, and a table from a name and a pid to a process. This side connects to a peer: a connection per
+// node, the pids it answers at, the watches it sets and the starts it asks for.
 //
 // It is not a process. Nothing waits in a mailbox for a frame — a connection is read where its frames arrive — and a
 // served process is an ordinary actor: it hears one term as an in-message, `{from, body}`, and answers with one
@@ -26,7 +26,7 @@ import {
   type ProcessHandle,
   type Watch,
 } from "./cluster.ts";
-import { open } from "../connection/connection.ts";
+import { open, type Connection } from "../connection/connection.ts";
 import type { Control } from "../connection/control.ts";
 import {
   epmdPort,
@@ -78,12 +78,6 @@ interface PeerWatch {
 }
 
 
-/** A connection as this file needs it: the way to a node, and which incarnation answered. */
-interface Reached {
-  readonly messages: Channel<WireMessage>;
-  readonly peer: Peer;
-}
-
 /** The port of the mapper on every host this protocol talks to. */
 const EPMD_PORT = 4369;
 
@@ -112,7 +106,7 @@ export interface NodeOptions {
   readonly register?: boolean;
   /** The port to listen on. Default 0: the OS picks one, and the handle answers it. */
   readonly port?: number;
-  /** The interface to bind. Default `0.0.0.0`: a node bound to loopback is reachable from this host only. */
+  /** The interface to bind. Default `0.0.0.0`: a node bound to loopback can be connected to from this host only. */
   readonly host?: string;
   /** How long a handshake may take on a connection this node opens. Default 10 s. */
   readonly connectMs?: number;
@@ -172,7 +166,7 @@ export interface ErlangNode {
   close(): Promise<void>;
 }
 
-/** Starts a node: it listens, registers its name where it is told, serves what it is given, and reaches the rest. */
+/** Starts a node: it listens, registers its name where it is told, serves what it is given, and connects to the rest. */
 export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   const cluster = clusterNamed(options.clusterName);
   // One node per name: two of them would mint the same pids and answer for each other's processes.
@@ -204,7 +198,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     linked.get(process.id)?.delete(peer);
   };
 
-  /** Sends a control message about a process of this node over the wire that reaches a peer.'s pid. */
+  /** Sends a control message about a process of this node to the peer that holds `pid`. */
   const controlTo = async (pid: PidTerm, said: Control): Promise<void> => {
     const messages = await channel(refOf(pid, cluster.name));
     await messages.send({ kind: "message", control: said, payload: null });
@@ -390,7 +384,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     pidOf(process);
   };
 
-  // ── reaching another node ────────────────────────────────────────────────
+  // ── connecting to another node ────────────────────────────────────────────
   //
   // A node of another runtime is named, never held: a reference turns into a connection the first time it is used, and
   // what this side remembers about a peer is that table and nothing else.
@@ -406,7 +400,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   let ownMapper: Mapper | null = null;
 
   /**
-   * The registration that makes this node reachable: the mapper at its host, started here when the policy allows it.
+   * The registration that makes this node findable: the mapper at its host, started here when the policy allows it.
    *
    * A port already taken is read as another mapper answering at it. The bind is a race, and on a host where several
    * processes come and go, losing it is the normal case.
@@ -426,14 +420,14 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   };
 
   /** The connections to other nodes, by the name the wire knows a node by: opened on first use, then shared. */
-  const reached = new Map<string, Promise<Reached>>();
+  const connections = new Map<string, Promise<Connection>>();
   const dialled = new Set<Channel<WireMessage>>();
 
 
   /** The connection to one node, opened on first use and shared by everything that addresses it. */
-  const connection = (ref: NodeRef): Promise<Reached> => {
+  const connection = (ref: NodeRef): Promise<Connection> => {
     const key = nodeName(ref);
-    const known = reached.get(key);
+    const known = connections.get(key);
     if (known !== undefined) return known;
     if (key === self) {
       return Promise.reject(new Error(`${key} is this side's own name: a pid on it is not sent over a wire`));
@@ -451,20 +445,20 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       });
       opened.messages.onFrame(readsAnswers);
       opened.messages.onClose(() => {
-        reached.delete(key);
+        connections.delete(key);
         settleOver(opened.messages, atom("noconnection"));
         startFailed(opened.messages, new Error("the connection went before the node answered"));
       });
       // A connection this side opened is read as this node too: a peer answers on it, not on a second one.
       attach(opened.messages);
       dialled.add(opened.messages);
-      return { messages: opened.messages, peer: opened.peer };
+      return opened;
     })();
     const guarded = made.catch((error: unknown) => {
-      reached.delete(key);
+      connections.delete(key);
       throw error;
     });
-    reached.set(key, guarded);
+    connections.set(key, guarded);
     return guarded;
   };
 
@@ -731,14 +725,14 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   /** Says a connection a peer opened is how a pid on that node is answered, so this side sends over it, not a second. */
   const adopt = (peer: Peer, messages: Channel<WireMessage>): void => {
     const ref = refOf({ kind: "pid", node: peer.name, id: 0, serial: 0, creation: peer.creation }, cluster.name);
-    reached.set(nodeName(ref), Promise.resolve({ messages, peer }));
-    reached.set(peer.name, Promise.resolve({ messages, peer }));
+    connections.set(nodeName(ref), Promise.resolve({ messages, peer }));
+    connections.set(peer.name, Promise.resolve({ messages, peer }));
     // A watch this side sets is answered on whichever wire it went over, an arrived connection included.
     messages.onFrame(readsAnswers);
     // A connection a peer opened is the way to it until it ends: after that a pid on that node opens a new one.
     messages.onClose(() => {
-      reached.delete(nodeName(ref));
-      reached.delete(peer.name);
+      connections.delete(nodeName(ref));
+      connections.delete(peer.name);
       settleOver(messages, atom("noconnection"));
       startFailed(messages, new Error("the connection went before the node answered"));
     });
@@ -748,7 +742,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   const closeConnections = async (): Promise<void> => {
     const all = [...dialled];
     dialled.clear();
-    reached.clear();
+    connections.clear();
     for (const messages of all) await messages.close("this side is done").catch(() => undefined);
     // A mapper this runtime started goes with it: the registrations were connections to it, and both end here.
     await ownMapper?.close().catch(() => undefined);
@@ -808,7 +802,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       await controlTo(to, { kind: "unlink", from: pidFor(process), to });
     },
     async close(): Promise<void> {
-      // Unreachable by name first: nothing new is started against a node that is going.
+      // By name first: nothing new is started against a node that is going.
       forgetNode(cluster.name);
       await registration?.close();
       for (const stop of reading.values()) stop();
@@ -819,12 +813,12 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       // The answers already queued go out before the wire they go over: a peer that watched a process reads why it
       // ended, and `noconnection` is a different fact.
       await Promise.allSettled(sending);
-      // And then the connections, this side's and the ones a peer opened: they end with the node they reach.
+      // And then the connections, this side's and the ones a peer opened: they end with the node.
       await closeConnections();
       await listener.close();
     },
   };
-  // Reachable by name, so an actor given a cluster name finds this node rather than a connection table.
+  // Registered by name, so an actor given a cluster name finds this node rather than a connection table.
   installNode(made, cluster.name);
   return made;
 }
@@ -856,7 +850,7 @@ function failureTerm(failure: unknown): Term {
 /** The nodes this runtime runs, by the cluster name their configuration carries: what an actor resolves by name. */
 const running = new Map<string, ErlangNode>();
 
-/** Says a node is running, so an actor that was given its name can reach it. */
+/** Says a node is running, so an actor that was given its name can find it. */
 export function installNode(node: ErlangNode, cluster: string = DEFAULT_CLUSTER): void {
   running.set(cluster, node);
 }

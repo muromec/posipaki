@@ -174,38 +174,38 @@ export function senderPidOf(from: TermSender, pidOf: (process: AnyProcess) => Pi
 }
 
 /** A process of another node, by the pid it has. */
-export function processAt(pid: PidTerm, reach: ErlangNode): ErlangProcess {
-  const watch = (): Promise<Watch> => reach.watch(pid);
+export function processAt(pid: PidTerm, node: ErlangNode): ErlangProcess {
+  const watch = (): Promise<Watch> => node.watch(pid);
   return {
     pid,
     async send(body) {
-      await reach.send(pid, forWire(body, (handle) => reach.pidOf(handle)));
+      await node.send(pid, forWire(body, (handle) => node.pidOf(handle)));
     },
     monitor: watch,
     async kill() {
-      await reach.kill(pid);
+      await node.kill(pid);
     },
     async link(process) {
-      await reach.link(reach.pidOf(process), pid);
+      await node.link(node.pidOf(process), pid);
     },
     async wait() {
       return forHere(await (await watch()).ended, {
-        here: (found) => reach.processOf(found),
-        there: (found) => processAt(found, reach),
+        here: (found) => node.processOf(found),
+        there: (found) => processAt(found, node),
       });
     },
   };
 }
 
 /** A process of another node, by the name its node registered. */
-export function processNamed(ref: NodeRef, name: string, reach: ErlangNode): ErlangNamedProcess {
+export function processNamed(ref: NodeRef, name: string, node: ErlangNode): ErlangNamedProcess {
   return {
     ref,
     name,
     async send(body, from) {
-      await reach.sendReg(name, ref, forWire(body, (handle) => reach.pidOf(handle)), from);
+      await node.sendReg(name, ref, forWire(body, (handle) => node.pidOf(handle)), from);
     },
-    monitor: () => reach.watchName(ref, name),
+    monitor: () => node.watchName(ref, name),
   };
 }
 

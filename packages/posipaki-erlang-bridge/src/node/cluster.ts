@@ -1,4 +1,4 @@
-// ── a cluster: the name a node is reached in, and the grammar of a name ─────
+// ── a cluster: where nodes are found, and the grammar of a name ─────────────
 //
 // A node of another runtime is *named*, never held: `NodeRef` is a cluster and a node in it, so what a reference is and
 // how a joined name is spelled live here. What the cluster decides for every node started in it is where a peer is
@@ -25,7 +25,7 @@ export interface NodeRef {
 export function nodeName(ref: NodeRef): string {
   return `${ref.node}@${ref.host}`;
 }
-/** The reference a joined node name names, in the cluster it was reached through. */
+/** The reference a joined node name names, in the cluster it was joined through. */
 export function refFromName(node: string, cluster: string = DEFAULT_CLUSTER): NodeRef {
   const at = node.indexOf("@");
   if (at <= 0 || at === node.length - 1) {

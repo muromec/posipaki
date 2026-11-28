@@ -8,7 +8,7 @@ it is written here.
 
 ## Run it
 
-The Erlang side, on a machine that can reach yours:
+The Erlang side, on a machine that can connect to yours:
 
 ```
 erlc robot.erl

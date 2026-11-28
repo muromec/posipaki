@@ -2,7 +2,7 @@
 
 A note on where the two meet: `posipaki/src/remote/` is one way to put an actor behind a connection, and this package is
 another. What follows is what they have in common, what the translation costs, and what is still missing before an actor
-of one runtime can be reached from the other. Where this package answers a row, the row says so.
+of one runtime can be used from the other. Where this package answers a row, the row says so.
 
 ## The seam, in the terms it uses
 

@@ -47,7 +47,7 @@ async function main(): Promise<void> {
   // Nobody has to set a mapper up first: this node answers on its own host when none does.
   makeCluster({ epmd: { start: "auto" } });
   const node = await startNode({ self, cookie, host, port });
-  // One process, served under this node's name and reachable by its pid: what a peer addresses arrives there.
+  // One process, served under this node's name and addressable by its pid: what a peer addresses arrives there.
   const answerer = await Answerer.spawn(undefined);
   node.registerProcess(served, answerer);
   console.log(`${self} listening on ${host}:${node.port}`);

@@ -22,7 +22,7 @@ export interface ListenOptions {
   /** The flags this node offers. Default: the mandatory set. */
   readonly flags?: readonly [high: number, low: number];
   readonly timeoutMs?: number;
-  /** The interface to bind. Default `0.0.0.0`, because a node that only listens on loopback is not reachable. */
+  /** The interface to bind. Default `0.0.0.0`, because a node that only listens on loopback cannot be connected to. */
   readonly host?: string;
   /** The port to listen on. Default 0, which lets the OS pick one. */
   readonly port?: number;
@@ -83,7 +83,7 @@ export async function listen(options: ListenOptions, handlers: ListenerHandlers)
   return {
     port,
     close: async () => {
-      // `end` rather than `destroy`: a frame written a moment before the close still has to reach the peer, and a
+      // `end` rather than `destroy`: a frame written a moment before the close still has to arrive, and a
       // destroyed socket drops what is in flight. A peer that does not take the last bytes is let go after a grace.
       for (const socket of sockets) {
         socket.end();

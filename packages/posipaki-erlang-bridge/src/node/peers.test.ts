@@ -1,7 +1,7 @@
-// ── reaching another node: connections, pids, watches and starts ─────────────
+// ── another node: connections, pids, watches and starts ──────────────────────
 //
 // One side is a real node that nobody can look up (`register: false`); the other is a socket that answers by hand. What
-// the test measures is the rule: a reference names a node, a node not yet reached is reached once, and only if its
+// the test measures is the rule: a reference names a node, a node not yet connected to is connected to once, and only if its
 // incarnation agrees.
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -61,8 +61,8 @@ async function answer(): Promise<{ port: number; peers: Peer[]; said: string[]; 
   };
 }
 
-/** A node of this side whose only node it reaches is the given port. */
-async function reachAt(port: number): Promise<ErlangNode> {
+/** A node of this side that locates the given port, and nothing else. */
+async function nodeAt(port: number): Promise<ErlangNode> {
   makeCluster({ name: "test", locate: async () => port });
   const node = await startNode({
     clusterName: "test",
@@ -108,10 +108,10 @@ async function served(name: string) {
   return { node, proc, pid: node.pidOf(proc) };
 }
 
-describe("reaching a node", () => {
-  it("reaches the node a pid names, and sends to it", async () => {
+describe("another node", () => {
+  it("sends to the node a pid names", async () => {
     const peer = await answer();
-    const mine = await reachAt(peer.port);
+    const mine = await nodeAt(peer.port);
     const said = peer.next();
     await mine.send(pidOf(PEER, 99), { kind: "binary", bytes: Buffer.from("hi", "utf8") });
     expect(await said).toBe("hi");
@@ -120,7 +120,7 @@ describe("reaching a node", () => {
 
   it("keeps one connection for one node", async () => {
     const peer = await answer();
-    const mine = await reachAt(peer.port);
+    const mine = await nodeAt(peer.port);
     const first = peer.next();
     await mine.send(pidOf(PEER, 99), { kind: "binary", bytes: Buffer.from("one", "utf8") });
     expect(await first).toBe("one");
@@ -131,7 +131,7 @@ describe("reaching a node", () => {
   });
 
   it("refuses a pid on this side's own name", async () => {
-    const mine = await reachAt(1);
+    const mine = await nodeAt(1);
     await expect(mine.send(pidOf("me@127.0.0.1", 7), { kind: "binary", bytes: Buffer.alloc(0) })).rejects.toThrow(
       "me@127.0.0.1 is this side's own name",
     );
@@ -139,8 +139,8 @@ describe("reaching a node", () => {
 
   it("refuses a pid minted by another incarnation of the node it names", async () => {
     const peer = await answer();
-    const mine = await reachAt(peer.port);
-    // The node answers as incarnation 99; this pid was minted by 98, so there is nobody it can reach.
+    const mine = await nodeAt(peer.port);
+    // The node answers as incarnation 99; this pid was minted by 98, so there is nobody there.
     await expect(mine.send(pidOf(PEER, 98), { kind: "binary", bytes: Buffer.from("hi", "utf8") })).rejects.toThrow(
       "answers as incarnation 99, and this pid was minted by 98",
     );
@@ -259,7 +259,7 @@ describe("the mapper a node joins", () => {
 describe("a watch this side sets", () => {
   it("settles with normal when the process ends, watched by pid and by name", async () => {
     const { node, pid } = await served("answer");
-    const mine = await reachAt(node.port);
+    const mine = await nodeAt(node.port);
     const byPid = (await mine.watch(pid)).ended;
     const byName = (await mine.watchName(nodeRef("answer", "127.0.0.1", "test"), "answer")).ended;
 
@@ -273,7 +273,7 @@ describe("a watch this side sets", () => {
 
   it("settles as noconnection when the node it watched on goes", async () => {
     const { node, pid } = await served("answer");
-    const mine = await reachAt(node.port);
+    const mine = await nodeAt(node.port);
     const ended = (await mine.watch(pid)).ended;
     await mine.send(pid, atom("still here"));
 
@@ -284,7 +284,7 @@ describe("a watch this side sets", () => {
 
   it("stops waiting when the watch is cancelled, and the process may end after that", async () => {
     const { node, proc, pid } = await served("answer");
-    const mine = await reachAt(node.port);
+    const mine = await nodeAt(node.port);
     const watch = await mine.watch(pid);
     let settled = false;
     void watch.ended.then(() => {
@@ -329,7 +329,7 @@ describe("a start this side asks for", () => {
   it("answers a handle to the process the node started", async () => {
     const started = pidTerm(PEER, 77, 0, 99);
     const { port, call, args } = await starter(started);
-    const mine = await reachAt(port);
+    const mine = await nodeAt(port);
 
     const process = await mine.spawn(nodeRef("robot", "127.0.0.1", "test"), {
       module: "timer",
@@ -345,7 +345,7 @@ describe("a start this side asks for", () => {
 
   it("refuses in a sentence when the node says no", async () => {
     const { port } = await starter(atom("noproc"));
-    const mine = await reachAt(port);
+    const mine = await nodeAt(port);
 
     await expect(
       mine.spawn(nodeRef("robot", "127.0.0.1", "test"), { module: "timer", function: "sleep", args: [] }),

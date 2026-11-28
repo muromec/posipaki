@@ -57,7 +57,7 @@ export async function epmdPort(channel: Channel<Uint8Array>, lookup: Lookup): Pr
 
 // ── the mapper on this host ────────────────────────────────────────────────
 //
-// A node that listens is reachable only if something answers "where does <name> listen" at its address, which is
+// A node that listens is findable only if something answers "where does <name> listen" at its address, which is
 // what epmd is for. This is that server for one host: a node registers when it starts (ALIVE2, and the connection
 // stays open for as long as the registration lasts) and another node asks (PORT2) where it went.
 //
