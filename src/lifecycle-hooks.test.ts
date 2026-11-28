@@ -241,6 +241,29 @@ describe("hooks.onChildExit", () => {
     expect(proc.state!.messages).toEqual(["EXIT"]);
   });
 
+  it("says why it ended on its own handle", async () => {
+    const Said = defineActor({
+      name: "said",
+      afterStart() {
+        this.exit({ why: "asked" });
+      },
+      handlers: {},
+    });
+    const Quiet = defineActor({
+      name: "quiet",
+      handlers: {},
+    });
+
+    const said = await Said.spawn(undefined);
+    await said.wait();
+    expect(said.exitReason).toEqual({ why: "asked" });
+
+    const quiet = await Quiet.spawn(undefined);
+    await quiet.stop();
+    await quiet.wait();
+    expect(quiet.exitReason).toBe("stopped");
+  });
+
   it("calls a stop that was agreed to a stop", async () => {
     const Child = defineActor({
       name: "child",

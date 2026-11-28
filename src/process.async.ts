@@ -114,6 +114,11 @@ export class AsyncProcess<
   private messageSubscribers: Array<MessageCallback<any>> = [];
   id: symbol;
   state: State | null;
+  /**
+   * Why it ended, when it said: what `exit(reason)` was given, or `"stopped"` for a stop it agreed to.  `undefined` for a
+   * process that ran to its end on its own.  A supervisor reads it to know what a child said about its own end.
+   */
+  exitReason: unknown;
 
   private current: AsyncProcessGenerator<State, InMessage> | null = null;
   /** Every buffered message carries sender provenance. */
@@ -304,6 +309,7 @@ export class AsyncProcess<
       this.pvtPrepareHandoff(orphans);
       // Why it ended, when it said: a stop that was agreed to is not the news a wire that went
       // away is (`CHANNEL_LOST`), and neither is a child that finished what it was for.
+      this.exitReason = ctx.exitReason;
       ctx.toParent({
         type: "EXIT",
         ...(ctx.exitReason === undefined ? {} : { reason: ctx.exitReason }),
