@@ -8,9 +8,10 @@ erlc robot.erl
 erl -name robot@10.0.0.3 -setcookie pocookie -noshell -eval 'robot:start().'
 ```
 
-`robot.erl` registers `hello_echo`, which answers `<<"hello ", Text>>`. `robot:watch()` is the other direction, run from a
-node of its own. Both run with `-name` rather than `-sname`: a short-name node refuses to connect to a name whose host is
-an address, and this side is addressed by one.
+`robot.erl` registers `hello_echo`, which answers `<<"hello ", Text>>` to a binary and `"hello " ++ Text` to an Erlang
+string, so a caller may send text in either shape. `robot:watch()` is the other direction, run from a node of its own.
+Both run with `-name` rather than `-sname`: a short-name node refuses to connect to a name whose host is an address, and
+this side is addressed by one.
 
 ## A term out, the answer back
 

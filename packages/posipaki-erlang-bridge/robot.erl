@@ -18,16 +18,19 @@ start() ->
     io:format("hello_echo registered on ~p~n", [node()]),
     receive stop -> ok end.
 
-%% Answers text with hello and the text back, and anything else with what it is not.
+%% Answers text with hello and the text back, whether it arrives as a binary or as an Erlang string, and anything else
+%% with what it is not.
 loop() ->
     receive
-        {From, Text} when is_binary(Text) -> From ! hello_echo(Text), loop();
-        {From, _Other} -> From ! <<"not a binary">>, loop()
+        {From, Text} when is_binary(Text); is_list(Text) -> From ! hello_echo(Text), loop();
+        {From, _Other} -> From ! <<"not text">>, loop()
     end.
 
-%% The answer to a text: hello, and the same text after it.
-hello_echo(Text) ->
-    <<"hello ", Text/binary>>.
+%% The answer to a text: hello, and the same text after it, in the shape it came in.
+hello_echo(Text) when is_binary(Text) ->
+    <<"hello ", Text/binary>>;
+hello_echo(Text) when is_list(Text) ->
+    "hello " ++ Text.
 
 %% Watches the name POSIPAKI_NAME (default `posipaki`) at the node POSIPAKI_NODE names: monitors the name, asks the
 %% process itself `whois` for the pid it answers at, monitors that pid, and only then tells it to exit.
