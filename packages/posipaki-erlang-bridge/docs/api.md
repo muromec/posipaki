@@ -1,9 +1,8 @@
 # The surfaces, and the two levels
 
-Status: built. A cluster is where nodes are found, a node is what it is and the surface, both directions of the protocol
-live in the node, and the actor level above it is three makers over one body. `ServedProcess`, the `ErlangProxy`,
-`RemoteProcess`, `proxyOf` and its `SEND` are gone. Nothing here is invented: every rule below is the wire's own,
-written down after measuring it against a live node.
+Status: built. A cluster is where nodes are found, a node is the surface, both directions of the protocol
+live in the node, and the actor level above it is three makers over one body. Every rule below is the protocol's own,
+measured against a live node.
 
 ## The division
 
@@ -22,7 +21,7 @@ and its mapper policy. A name nothing was installed under is the defaults: the m
 
 ## Two levels, one vocabulary
 
-The node speaks the wire's words — pids, names, terms. The application speaks posipaki's — process handles.
+The node speaks the protocol's words: pids, names, terms. The application speaks posipaki's: process handles.
 
 | the node | what it writes |
 | --- | --- |
@@ -36,7 +35,7 @@ The node speaks the wire's words — pids, names, terms. The application speaks 
 
 ## What each verb needs locally
 
-The wire decides this, not taste:
+The protocol decides this, not taste:
 
 | verb | needs | why |
 | --- | --- | --- |
@@ -75,7 +74,7 @@ const peer = await this.fork(makeErlangRef({ node: where, process: "watcher" }))
 await peer.send({ type: "ETF_RAW", body: tuple(processTerm(this.self), binary(Buffer.from("hi"))) });
 ```
 
-Two handles, split where the wire is:
+Two handles, split where the protocol does:
 
 | | has | verbs |
 | --- | --- | --- |

@@ -1,0 +1,79 @@
+# Both directions, against a real Erlang node
+
+The demos here talk to `robot.erl`, a small Erlang node that answers by name. Run it on a machine that can connect to
+yours:
+
+```
+erlc robot.erl
+erl -name robot@10.0.0.3 -setcookie pocookie -noshell -eval 'robot:start().'
+```
+
+`robot.erl` registers `hello_echo`, which answers `<<"hello ", Text>>`. `robot:watch()` is the other direction, run from a
+node of its own. Both run with `-name` rather than `-sname`: a short-name node refuses to connect to a name whose host is
+an address, and this side is addressed by one.
+
+## A term out, the answer back
+
+```
+$ bun demo/client.ts 10.0.0.3 --cookie pocookie --message "through the proxy"
+hello through the proxy
+```
+
+Options: the host is the one positional; `--cookie` (`~/.erlang.cookie` unless given), `--node` (the node's name in epmd,
+`robot`), `--to` (the name to send to on it, `hello_echo` unless another is given), `--self` (the node name this side
+claims, `posipaki@<host>`), `--message` (what to send, `robot`).
+
+The client is a program built on `demo/cli.ts`, an actor that holds the proxy and ends when the answer arrives.
+
+## A process this side serves, and a peer watching it
+
+Node 1 serves an actor under its own name:
+
+```
+$ bun demo/node.ts --name posipaki@10.0.0.2 --cookie pocookie
+posipaki@10.0.0.2 listening on 0.0.0.0:46002
+posipaki@10.0.0.2 serves posipaki and stays up; ^C stops it
+  asked: {whois, #remote<watcher@10.0.0.3.10>}
+  asked: exit
+  exit: this process ends, and a peer watching it is told why
+```
+
+Tomato, watching it:
+
+```
+$ POSIPAKI_NODE=posipaki@10.0.0.2 erl -name watcher@10.0.0.3 -setcookie pocookie \
+    -noshell -eval 'robot:watch(), halt().'
+watching posipaki at 'posipaki@10.0.0.2' (#Ref<0.4252275418.591396869.210899>)
+whois posipaki: <10603.1.0> (#Ref<0.4252275418.591396869.210955>)
+asking <10603.1.0> to exit
+down #Ref<0.4252275418.591396869.210899> {posipaki,'posipaki@10.0.0.2'} normal
+down #Ref<0.4252275418.591396869.210955> <10603.1.0> normal
+```
+
+Nothing asks the peer to watch: the served process answers `whois` with the pid it answers at, and the watcher monitors
+that pid itself. A term starts with its opcode, an ask and an answer alike, so `{whois, Pid}` asks and `{whois, Pid}`
+answers.
+
+The answer carries the address the watcher used: a watch on a pid is answered with the pid, a watch on a name with the
+name. A name is resolved by the node it lives on, once, when the watch arrives, and `noproc` comes back at once when
+nothing serves it.
+
+## Starting a process there
+
+```
+const started = await node.spawn(nodeRef("robot", "10.0.0.3"), {
+  module: "timer",
+  function: "sleep",
+  args: [integer(200)],
+});
+console.log(started.address.kind);          // pid: what the protocol carries
+console.log(show(await started.wait()));    // normal
+```
+
+Erlang's vocabulary, not this side's: a module and a function name what runs. A module that is not there is not
+refused — the process starts and dies with `undef`, and a watch set after that answers `noproc`.
+
+## Tests
+
+`bun test` in the package runs every layer's tests: memory channels for the framing and the meaning, real sockets for the
+connections, and a real node on a port of its own for what a node serves.
