@@ -15,10 +15,10 @@
  * It serves until stopped: ^C is how it ends.
  */
 
-import { makeCluster } from "../src/node/cluster.js";
-import { startNode } from "../src/node/node.js";
-import { Answerer } from "./answerer.js";
-import { cookieOf, nameOf } from "./settings.js";
+import { makeCluster } from "../src/node/cluster.ts";
+import { startNode } from "../src/node/node.ts";
+import { Answerer } from "./answerer.ts";
+import { cookieOf, nameOf } from "./settings.ts";
 
 /** A flag's value, or nothing when the run did not name it. */
 function flag(argv: string[], name: string): string | undefined {

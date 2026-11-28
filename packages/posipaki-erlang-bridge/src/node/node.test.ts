@@ -8,13 +8,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineActor, defineMessages } from "posipaki";
 import type { Channel } from "posipaki/port";
 
-import { makeCluster, nodeRef } from "./cluster.js";
-import { open } from "../connection/connection.js";
-import { listen } from "../connection/listen.js";
-import type { WireMessage } from "../connection/messages.js";
-import { forgetNode, nodeNamed, startNode, type ErlangNode, type EtfTerm } from "./node.js";
-import { processTerm, show, type ErlangProcess, type VisibleTerm } from "../process/processes.js";
-import { atom, binary, pid, reference, tuple } from "../etf/terms.js";
+import { makeCluster, nodeRef } from "./cluster.ts";
+import { open } from "../connection/connection.ts";
+import { listen } from "../connection/listen.ts";
+import type { WireMessage } from "../connection/messages.ts";
+import { forgetNode, nodeNamed, startNode, type ErlangNode, type EtfTerm } from "./node.ts";
+import { processTerm, show, type ErlangProcess, type VisibleTerm } from "../process/processes.ts";
+import { atom, binary, pid, reference, tuple } from "../etf/terms.ts";
 
 const CLUSTER = "node-test";
 const COOKIE = "pocookie";

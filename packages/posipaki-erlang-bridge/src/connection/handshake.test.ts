@@ -9,9 +9,9 @@ import { createHash } from "node:crypto";
 
 import { memoryChannelPair } from "posipaki/port";
 
-import { wrapEpmdFrame } from "./frame.js";
-import { initiate as handshake, type HandshakeOptions } from "./handshake.js";
-import { decode, encode, withMeaning } from "./messages.js";
+import { wrapEpmdFrame } from "./frame.ts";
+import { initiate as handshake, type HandshakeOptions } from "./handshake.ts";
+import { decode, encode, withMeaning } from "./messages.ts";
 
 const COOKIE = "pocookie";
 const PEER_CHALLENGE = 0x1122_3344;

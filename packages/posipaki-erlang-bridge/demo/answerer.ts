@@ -10,9 +10,9 @@
 
 import { defineActor, defineMessages } from "posipaki";
 
-import type { EtfTerm } from "../src/node/node.js";
-import { processTerm, show, type ErlangProcess, type VisibleTerm } from "../src/process/processes.js";
-import { atom, binary, tuple } from "../src/etf/terms.js";
+import type { EtfTerm } from "../src/node/node.ts";
+import { processTerm, show, type ErlangProcess, type VisibleTerm } from "../src/process/processes.ts";
+import { atom, binary, tuple } from "../src/etf/terms.ts";
 
 /** The three messages a served process answers: the opcode a term starts with, and what that opcode carries. */
 type Ask =

@@ -11,12 +11,12 @@ import { createServer, type Server, type Socket } from "node:net";
 
 import { streamChannel } from "posipaki/port";
 
-import { open } from "./connection.js";
-import { wrapEpmdFrame } from "./frame.js";
-import { decode, encode } from "./messages.js";
-import { binary, tuple } from "../etf/terms.js";
-import type { Term } from "../etf/terms.js";
-import type { WireMessage } from "./messages.js";
+import { open } from "./connection.ts";
+import { wrapEpmdFrame } from "./frame.ts";
+import { decode, encode } from "./messages.ts";
+import { binary, tuple } from "../etf/terms.ts";
+import type { Term } from "../etf/terms.ts";
+import type { WireMessage } from "./messages.ts";
 
 const COOKIE = "pocookie";
 const PEER_CHALLENGE = 0x0bad_c0de;

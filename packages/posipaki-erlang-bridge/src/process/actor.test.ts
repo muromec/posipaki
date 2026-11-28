@@ -5,11 +5,11 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { makeErlangConnect, makeErlangFactory, makeErlangRef } from "./actor.js";
-import { makeCluster, nodeRef, type NodeRef, type PidTerm } from "../node/cluster.js";
-import { startNode, type ErlangNode } from "../node/node.js";
-import { processAt, type Start } from "./processes.js";
-import { atom, binary, type Term } from "../etf/terms.js";
+import { makeErlangConnect, makeErlangFactory, makeErlangRef } from "./actor.ts";
+import { makeCluster, nodeRef, type NodeRef, type PidTerm } from "../node/cluster.ts";
+import { startNode, type ErlangNode } from "../node/node.ts";
+import { processAt, type Start } from "./processes.ts";
+import { atom, binary, type Term } from "../etf/terms.ts";
 
 const REF: NodeRef = nodeRef("robot", "192.168.88.20", "actor-test");
 const THEIR_PID: PidTerm = { kind: "pid", node: "robot@192.168.88.20", id: 77, serial: 0, creation: 5 };

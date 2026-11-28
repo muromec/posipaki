@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_CLUSTER, makeCluster, nodeName, nodeRef, refFromName, refOf } from "./cluster.js";
+import { DEFAULT_CLUSTER, makeCluster, nodeName, nodeRef, refFromName, refOf } from "./cluster.ts";
 
 describe("a node's name", () => {
   it("is one atom on the wire, and three fields in a reference", () => {

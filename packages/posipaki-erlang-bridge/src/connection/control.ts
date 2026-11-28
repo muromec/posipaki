@@ -8,7 +8,7 @@
 // node closes a connection with, and the three a monitor is made of. Anything else is a signal for a node table this
 // script does not keep, and it is named as other rather than silently skipped.
 
-import { atom, integer, render, tuple, type Term } from "../etf/terms.js";
+import { atom, integer, render, tuple, type Term } from "../etf/terms.ts";
 
 const DOP_LINK = 1;
 const DOP_SEND = 2;

@@ -12,15 +12,15 @@
 
 import { defineActor, defineMessages, type ActorDefinition } from "posipaki";
 
-import type { NodeRef, Watch } from "../node/cluster.js";
-import { nodeNamed, type ErlangNode, type EtfTerm } from "../node/node.js";
+import type { NodeRef, Watch } from "../node/cluster.ts";
+import { nodeNamed, type ErlangNode, type EtfTerm } from "../node/node.ts";
 import {
   processNamed,
   type ErlangNamedProcess,
   type ErlangProcess,
   type Start,
   type VisibleTerm,
-} from "./processes.js";
+} from "./processes.ts";
 
 /** Where a process on another node is: the node, and the name that node registered it under. */
 export interface ErlangAddress {

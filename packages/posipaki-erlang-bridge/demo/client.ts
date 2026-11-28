@@ -14,11 +14,11 @@
  * its child and ends when the answer arrives.
  */
 
-import { makeCluster, nodeRef } from "../src/node/cluster.js";
-import { startNode } from "../src/node/node.js";
-import { withTimeout } from "../src/timeout.js";
-import { parseArgs } from "./args.js";
-import { Cli } from "./cli.js";
+import { makeCluster, nodeRef } from "../src/node/cluster.ts";
+import { startNode } from "../src/node/node.ts";
+import { withTimeout } from "../src/timeout.ts";
+import { parseArgs } from "./args.ts";
+import { Cli } from "./cli.ts";
 
 /** How long the answer may take before the client gives up on it. */
 const TIMEOUT_MS = 10_000;

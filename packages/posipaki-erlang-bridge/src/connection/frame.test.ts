@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { memoryChannelPair } from "posipaki/port";
 
-import { wrapEpmdFrame } from "./frame.js";
+import { wrapEpmdFrame } from "./frame.ts";
 
 const text = (value: string): Uint8Array => new Uint8Array(Buffer.from(value, "utf8"));
 const said = (frame: Uint8Array): string => Buffer.from(frame).toString("utf8");

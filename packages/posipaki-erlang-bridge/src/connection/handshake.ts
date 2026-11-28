@@ -11,9 +11,9 @@ import { createHash, randomBytes } from "node:crypto";
 
 import type { Channel } from "posipaki/port";
 
-import type { Framed } from "./frame.js";
+import type { Framed } from "./frame.ts";
 
-import { inbox, type WireMessage } from "./messages.js";
+import { inbox, type WireMessage } from "./messages.ts";
 
 /** What the handshake talks over: the messages, and the framing it widens at its end. */
 export interface HandshakePorts {

@@ -14,9 +14,9 @@
 
 import { mapChannel, SKIP, type Channel } from "posipaki/port";
 
-import { readControl, writeControl, type Control } from "./control.js";
-import { TermReader, write, type Term } from "../etf/terms.js";
-import { withTimeout } from "../timeout.js";
+import { readControl, writeControl, type Control } from "./control.ts";
+import { TermReader, write, type Term } from "../etf/terms.ts";
+import { withTimeout } from "../timeout.ts";
 
 /** The byte ei writes before a distribution message: no atom cache, no fragments, just the term. */
 const PASS_THROUGH = 0x70;

@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { parseArgs, USAGE } from "./args.js";
+import { parseArgs, USAGE } from "./args.ts";
 
 describe("parseArgs", () => {
   it("takes a host, and answers what the defaults are", () => {

@@ -7,10 +7,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { Channel } from "posipaki/port";
 
-import { open } from "./connection.js";
-import { listen, type Listener } from "./listen.js";
-import type { Peer } from "./handshake.js";
-import type { WireMessage } from "./messages.js";
+import { open } from "./connection.ts";
+import { listen, type Listener } from "./listen.ts";
+import type { Peer } from "./handshake.ts";
+import type { WireMessage } from "./messages.ts";
 
 const COOKIE = "pocookie";
 

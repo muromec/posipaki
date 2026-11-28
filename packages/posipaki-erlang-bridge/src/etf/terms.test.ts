@@ -17,7 +17,7 @@ import {
   map,
   type Term,
   write,
-} from "./terms.js";
+} from "./terms.ts";
 
 const bytes = (...values: number[]): Uint8Array => new Uint8Array(values);
 const text = (value: string): Uint8Array => new Uint8Array(Buffer.from(value, "utf8"));

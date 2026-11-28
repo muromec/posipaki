@@ -12,7 +12,7 @@
 //
 // The demos are in `demo/`: they are the only things here that decide anything about a command line.
 
-export { wrapEpmdFrame, type EpmdFrame, type Framed, type Prefix } from "./connection/frame.js";
+export { wrapEpmdFrame, type EpmdFrame, type Framed, type Prefix } from "./connection/frame.ts";
 
 export {
   atom,
@@ -26,11 +26,11 @@ export {
   tuple,
   write,
   type Term,
-} from "./etf/terms.js";
+} from "./etf/terms.ts";
 
-export { readControl, writeControl, type Control } from "./connection/control.js";
+export { readControl, writeControl, type Control } from "./connection/control.ts";
 
-export { decode, encode, inbox, withMeaning, type Side, type WireMessage } from "./connection/messages.js";
+export { decode, encode, inbox, withMeaning, type Side, type WireMessage } from "./connection/messages.ts";
 
 export {
   accept,
@@ -41,7 +41,7 @@ export {
   type HandshakeOptions,
   type HandshakePorts,
   type Peer,
-} from "./connection/handshake.js";
+} from "./connection/handshake.ts";
 
 export {
   epmdPort,
@@ -52,11 +52,11 @@ export {
   type Lookup,
   type Mapper,
   type Registration,
-} from "./epmd/epmd.js";
+} from "./epmd/epmd.ts";
 
-export { connect, open, type Connection, type ConnectionOptions } from "./connection/connection.js";
+export { connect, open, type Connection, type ConnectionOptions } from "./connection/connection.ts";
 
-export { listen, type Listener, type ListenerHandlers, type ListenOptions } from "./connection/listen.js";
+export { listen, type Listener, type ListenerHandlers, type ListenOptions } from "./connection/listen.ts";
 
 export {
   DEFAULT_CLUSTER,
@@ -72,7 +72,7 @@ export {
   type PidTerm,
   type ProcessHandle,
   type Watch,
-} from "./node/cluster.js";
+} from "./node/cluster.ts";
 
 export {
   forHere,
@@ -85,7 +85,7 @@ export {
   type ErlangProcess,
   type ErlangNamedProcess,
   type VisibleTerm,
-} from "./process/processes.js";
+} from "./process/processes.ts";
 
 export {
   erlangActor,
@@ -97,13 +97,13 @@ export {
   type ErlangFound,
   type ErlangPublic,
   type ErlangSpec,
-} from "./process/actor.js";
+} from "./process/actor.ts";
 
 export {
   startNode,
   type ErlangNode,
   type EtfTerm,
   type NodeOptions,
-} from "./node/node.js";
+} from "./node/node.ts";
 
-export { withTimeout } from "./timeout.js";
+export { withTimeout } from "./timeout.ts";

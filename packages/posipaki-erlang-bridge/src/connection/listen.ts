@@ -9,9 +9,9 @@ import { createServer, type Server, type Socket } from "node:net";
 import type { Channel } from "posipaki/port";
 import { streamChannel } from "posipaki/port";
 
-import { wrapEpmdFrame } from "./frame.js";
-import { accept, DEFAULT_TIMEOUT_MS, MANDATORY_FLAGS, type Peer } from "./handshake.js";
-import { withMeaning, type WireMessage } from "./messages.js";
+import { wrapEpmdFrame } from "./frame.ts";
+import { accept, DEFAULT_TIMEOUT_MS, MANDATORY_FLAGS, type Peer } from "./handshake.ts";
+import { withMeaning, type WireMessage } from "./messages.ts";
 
 export interface ListenOptions {
   /** The name this node answers to. */

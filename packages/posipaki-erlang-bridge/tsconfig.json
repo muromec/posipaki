@@ -1,4 +1,8 @@
 {
   "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    // Specifiers name the file that exists: `./terms.ts`, not `./terms.js`.
+    "allowImportingTsExtensions": true
+  },
   "include": ["src", "demo"]
 }

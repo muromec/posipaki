@@ -6,8 +6,8 @@
 import { describe, expect, it } from "vitest";
 
 import { memoryChannelPair } from "posipaki/port";
-import { decode, encode, withMeaning, type WireMessage } from "./messages.js";
-import { binary, tuple } from "../etf/terms.js";
+import { decode, encode, withMeaning, type WireMessage } from "./messages.ts";
+import { binary, tuple } from "../etf/terms.ts";
 
 
 const hex = (value: string): Uint8Array => new Uint8Array(Buffer.from(value, "hex"));

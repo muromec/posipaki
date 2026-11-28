@@ -10,10 +10,10 @@
 import type { Channel } from "posipaki/port";
 import { socketChannel } from "posipaki/port/node";
 
-import { epmdPort } from "../epmd/epmd.js";
-import { wrapEpmdFrame } from "./frame.js";
-import { DEFAULT_TIMEOUT_MS, initiate, MANDATORY_FLAGS, type Peer } from "./handshake.js";
-import { withMeaning, type WireMessage } from "./messages.js";
+import { epmdPort } from "../epmd/epmd.ts";
+import { wrapEpmdFrame } from "./frame.ts";
+import { DEFAULT_TIMEOUT_MS, initiate, MANDATORY_FLAGS, type Peer } from "./handshake.ts";
+import { withMeaning, type WireMessage } from "./messages.ts";
 
 const EPMD_PORT = 4369;
 

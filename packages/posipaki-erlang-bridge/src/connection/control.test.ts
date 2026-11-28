@@ -5,8 +5,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import { readControl, writeControl, type Control } from "./control.js";
-import { atom, integer as int, list, pid as pidTerm, reference, TermReader, tuple, type Term, write } from "../etf/terms.js";
+import { readControl, writeControl, type Control } from "./control.ts";
+import { atom, integer as int, list, pid as pidTerm, reference, TermReader, tuple, type Term, write } from "../etf/terms.ts";
 
 /** A pid on `node`, which is all these cases need to say about one. */
 const pid = (node: string): Term => pidTerm(node, 1, 0, 7);

@@ -25,9 +25,9 @@ import {
   type PidTerm,
   type ProcessHandle,
   type Watch,
-} from "./cluster.js";
-import { open } from "../connection/connection.js";
-import type { Control } from "../connection/control.js";
+} from "./cluster.ts";
+import { open } from "../connection/connection.ts";
+import type { Control } from "../connection/control.ts";
 import {
   epmdPort,
   epmdRegister,
@@ -36,10 +36,10 @@ import {
   serveEpmd,
   type Mapper,
   type Registration,
-} from "../epmd/epmd.js";
-import { DEFAULT_TIMEOUT_MS, type Peer } from "../connection/handshake.js";
-import { listen, type Listener } from "../connection/listen.js";
-import type { WireMessage } from "../connection/messages.js";
+} from "../epmd/epmd.ts";
+import { DEFAULT_TIMEOUT_MS, type Peer } from "../connection/handshake.ts";
+import { listen, type Listener } from "../connection/listen.ts";
+import type { WireMessage } from "../connection/messages.ts";
 import {
   forHere,
   forWire,
@@ -49,9 +49,9 @@ import {
   type Start,
   type TermSender,
   type VisibleTerm,
-} from "../process/processes.js";
-import { atom, binary, integer, list, reference, render, tuple, type Term } from "../etf/terms.js";
-import { withTimeout } from "../timeout.js";
+} from "../process/processes.ts";
+import { atom, binary, integer, list, reference, render, tuple, type Term } from "../etf/terms.ts";
+import { withTimeout } from "../timeout.ts";
 
 /**
  * A term, either direction.

@@ -7,7 +7,7 @@
 // What a node *is* — its name, cookie, incarnation, flags, whether it registers — belongs to the node: `startNode` in
 // `node.ts`. Nothing here holds a connection, a pid or a watch.
 
-import type { Term } from "../etf/terms.js";
+import type { Term } from "../etf/terms.ts";
 
 /** The cluster a node is looked up in when a reference names none. */
 export const DEFAULT_CLUSTER = "default";

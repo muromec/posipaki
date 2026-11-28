@@ -4,7 +4,7 @@
 // second positional: a typo that is ignored is a run that did something other than what was asked, which is the expensive
 // way to find out.
 
-import { cookieOf } from "./settings.js";
+import { cookieOf } from "./settings.ts";
 
 export interface Options {
   readonly host: string;

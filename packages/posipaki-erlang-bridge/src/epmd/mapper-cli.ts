@@ -9,7 +9,7 @@
 //
 // A port already in use is another mapper answering there, and taking it over is not this program's to do.
 
-import { serveEpmd } from "./epmd.js";
+import { serveEpmd } from "./epmd.ts";
 
 function flag(argv: string[], name: string, fallback: string): string {
   const at = argv.indexOf(`--${name}`);
