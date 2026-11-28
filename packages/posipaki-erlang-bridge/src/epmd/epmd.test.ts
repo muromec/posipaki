@@ -9,7 +9,7 @@ import { memoryChannelPair } from "posipaki/port";
 import { socketChannel } from "posipaki/port/node";
 
 import { epmdPort, epmdRegister, serveEpmd, type Mapper } from "./epmd.js";
-import { wrapEpmdFrame } from "./frame.js";
+import { wrapEpmdFrame } from "../connection/frame.js";
 
 /** A mapper that answers `reply` and closes, and the request it was sent. */
 function mapper(reply: Uint8Array | null) {

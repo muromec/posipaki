@@ -110,33 +110,45 @@ refused — the process starts and dies with `undef`, and a watch set after that
 
 ## The layers
 
-Bottom up, one file each, each with its own tests:
+Five folders, bottom up, each file with its own tests:
 
-- `frame.ts` — bytes as packets: the length a packet announces, two bytes until the handshake ends and four after.
-  An empty packet is a tick, answered and not handed up.
+`etf/` — the term format, which everything above is built from:
 - `terms.ts` — the external term format, read and written: integers, atoms, binaries, tuples, lists, maps, pids. A
   reference is read as the octets it arrived as and written back the same way: its id is the peer's, not this side's.
+
+`connection/` — what one connection is made of, and the two roles that own one:
+- `frame.ts` — bytes as packets: the length a packet announces, two bytes until the handshake ends and four after.
+  An empty packet is a tick, answered and not handed up.
 - `control.ts` — what a distribution message's control tuple says: `{2, '', To}`, `{6, From, '', ToName}`,
   `{3, From, To, Reason}`, the three a watch is made of (`{19, …}`, `{20, …}`, `{21, …}`), and any other opcode named as
   such rather than skipped.
 - `messages.ts` — what a frame says: a status, a node's name, a challenge, a reply, an ack, or a message. `'N'` is the
   one tag the octets do not tell apart, so the reading takes the side it is for.
-- `handshake.ts` — both roles, `initiate` and `accept`, and the point where the wire widens.
-- `epmd.ts` — the port mapper at both ends: where a node listens, and the mapper on this host that nodes register with.
+- `handshake.ts` — both roles, `initiate` and `accept`, and the point where the length field widens from two bytes to
+  four.
 - `connection.ts`, `listen.ts` — the two roles of a connection, each proving the cookie before handing over a channel.
+
+`epmd/` — the port mapper, and the program that runs it alone:
+- `epmd.ts` — the mapper at both ends: where a node listens, and the mapper on this host that nodes register with.
+- `mapper-cli.ts` — that mapper as a program (`posipaki-erlang-bridge-mapper`, or `bun src/epmd/mapper-cli.ts`). A node
+  with `epmd: { start: "auto" }` runs the same `serveEpmd` inside itself; this is the copy that outlives it.
+
+`node/` — this side as a node, and the names it goes by:
 - `cluster.ts` — where nodes are found, and the grammar of a node's name: `makeCluster` installs one under its name,
   `clusterNamed` answers the one a node is bound to, and a `NodeRef` is a node in a cluster, its name and host.
-- `processes.ts` — processes in a term: what a caller writes, and what it is handed back. An `ErlangProcess` is a pid
-  with `send`, `monitor`, `kill`, `link` and `wait`; an `ErlangNamedProcess` is a name on a node with `send` and
-  `monitor`.
 - `node.ts` — this side as a node, both directions: what it is, the listener, the registration and the tables that route
   what a peer sends, and the connections, pids, watches, starts and RPCs this side makes to a peer. A served process is an
   ordinary actor: `ETF_RAW {body}` in, `{to, body}` out.
+
+`process/` — a process on the other side, as a value and as an actor here:
+- `processes.ts` — processes in a term: what a caller writes, and what it is handed back. An `ErlangProcess` is a pid
+  with `send`, `monitor`, `kill`, `link` and `wait`; an `ErlangNamedProcess` is a name on a node with `send` and
+  `monitor`.
 - `actor.ts` — a process on another node as an actor here: one body, three makers for where the address comes from.
-- `demo/` — `client.ts` sends one term and prints the answer, `node.ts` serves a process that answers it, `answerer.ts` is
-  that process, and `args.ts`/`settings.ts` are the small parts they share.
-- `src/mapper-cli.ts` — the mapper as a program (`posipaki-erlang-bridge-mapper`, or `bun src/mapper-cli.ts`). A node with
-  `epmd: { start: "auto" }` runs the same `serveEpmd` inside itself; this is the copy that outlives it.
+
+And at the top of `src/`: `index.ts` is the surface, and `timeout.ts` is the one helper a connection and a node both
+wait with. `demo/` sits beside `src/` — `client.ts` sends one term and prints the answer, `node.ts` serves a process that
+answers it, `answerer.ts` is that process, and `args.ts`/`settings.ts` are the small parts they share.
 
 `bun test` in this directory runs every layer's tests: memory channels for the framing and the meaning, real sockets for
 the connections, and a real node on a port of its own for what a node serves.

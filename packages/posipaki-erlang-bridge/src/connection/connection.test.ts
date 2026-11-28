@@ -14,8 +14,8 @@ import { streamChannel } from "posipaki/port";
 import { open } from "./connection.js";
 import { wrapEpmdFrame } from "./frame.js";
 import { decode, encode } from "./messages.js";
-import { binary, tuple } from "./terms.js";
-import type { Term } from "./terms.js";
+import { binary, tuple } from "../etf/terms.js";
+import type { Term } from "../etf/terms.js";
 import type { WireMessage } from "./messages.js";
 
 const COOKIE = "pocookie";

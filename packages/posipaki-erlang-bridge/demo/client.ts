@@ -14,8 +14,8 @@
  * its child and ends when the answer arrives.
  */
 
-import { makeCluster, nodeRef } from "../src/cluster.js";
-import { startNode } from "../src/node.js";
+import { makeCluster, nodeRef } from "../src/node/cluster.js";
+import { startNode } from "../src/node/node.js";
 import { withTimeout } from "../src/timeout.js";
 import { parseArgs } from "./args.js";
 import { Cli } from "./cli.js";

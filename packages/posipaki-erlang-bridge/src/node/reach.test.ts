@@ -13,12 +13,12 @@ import type { Channel } from "posipaki/port";
 import { socketChannel } from "posipaki/port/node";
 
 import { makeCluster, nodeRef, refOf } from "./cluster.js";
-import { epmdPort, mapperAnswers, serveEpmd, type Mapper } from "./epmd.js";
-import type { Peer } from "./handshake.js";
-import { listen, type Listener } from "./listen.js";
-import type { WireMessage } from "./messages.js";
+import { epmdPort, mapperAnswers, serveEpmd, type Mapper } from "../epmd/epmd.js";
+import type { Peer } from "../connection/handshake.js";
+import { listen, type Listener } from "../connection/listen.js";
+import type { WireMessage } from "../connection/messages.js";
 import { startNode, type ErlangNode, type EtfTerm } from "./node.js";
-import { atom, integer, list, pid as pidTerm, tuple, type Term } from "./terms.js";
+import { atom, integer, list, pid as pidTerm, tuple, type Term } from "../etf/terms.js";
 
 const COOKIE = "pocookie";
 const PEER = "peer@127.0.0.1";

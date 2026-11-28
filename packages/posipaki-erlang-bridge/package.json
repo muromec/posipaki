@@ -25,7 +25,7 @@
     "prepack": "bash ../../scripts/package-build.sh",
     "client": "bun demo/client.ts",
     "node": "bun demo/node.ts",
-    "mapper": "bun src/mapper-cli.ts"
+    "mapper": "bun src/epmd/mapper-cli.ts"
   },
   "dependencies": {
     "posipaki": "^0.51.0"

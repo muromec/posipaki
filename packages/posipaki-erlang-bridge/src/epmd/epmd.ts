@@ -9,7 +9,7 @@ import { createServer, type Socket } from "node:net";
 import { streamChannel, type Channel } from "posipaki/port";
 import { socketChannel } from "posipaki/port/node";
 
-import { wrapEpmdFrame, type EpmdFrame } from "./frame.js";
+import { wrapEpmdFrame, type EpmdFrame } from "../connection/frame.js";
 
 const PORT2_REQ = 122;
 const PORT2_RESP = 119;

@@ -6,9 +6,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { makeCluster, nodeRef, type NodeRef, type PidTerm } from "../src/cluster.js";
-import { startNode, type EtfTerm, type ErlangNode } from "../src/node.js";
-import { binary, tuple, type Term } from "../src/terms.js";
+import { makeCluster, nodeRef, type NodeRef, type PidTerm } from "../src/node/cluster.js";
+import { startNode, type EtfTerm, type ErlangNode } from "../src/node/node.js";
+import { binary, tuple, type Term } from "../src/etf/terms.js";
 import { Cli } from "./cli.js";
 
 const CLUSTER = "cli-test";

@@ -12,8 +12,8 @@
 
 import { defineActor, defineMessages, type ActorDefinition } from "posipaki";
 
-import type { NodeRef, Watch } from "./cluster.js";
-import { nodeNamed, type ErlangNode, type EtfTerm } from "./node.js";
+import type { NodeRef, Watch } from "../node/cluster.js";
+import { nodeNamed, type ErlangNode, type EtfTerm } from "../node/node.js";
 import {
   processNamed,
   type ErlangNamedProcess,

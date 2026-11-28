@@ -8,11 +8,11 @@
 
 import { defineActor, defineMessages } from "posipaki";
 
-import { makeErlangRef } from "../src/actor.js";
-import type { NodeRef } from "../src/cluster.js";
-import { nodeNamed, type EtfTerm } from "../src/node.js";
-import { processTerm, show } from "../src/processes.js";
-import { binary, tuple } from "../src/terms.js";
+import { makeErlangRef } from "../src/process/actor.js";
+import type { NodeRef } from "../src/node/cluster.js";
+import { nodeNamed, type EtfTerm } from "../src/node/node.js";
+import { processTerm, show } from "../src/process/processes.js";
+import { binary, tuple } from "../src/etf/terms.js";
 
 export interface CliArgs {
   /** The node whose process is asked, by name. */

@@ -10,9 +10,9 @@
 
 import type { AnyProcess } from "posipaki";
 
-import type { NodeRef, ProcessHandle, Watch } from "./cluster.js";
-import type { ErlangNode } from "./node.js";
-import { render, type Term } from "./terms.js";
+import type { NodeRef, ProcessHandle, Watch } from "../node/cluster.js";
+import type { ErlangNode } from "../node/node.js";
+import { render, type Term } from "../etf/terms.js";
 
 /** A pid, as the wire writes it. */
 export type PidTerm = Extract<Term, { kind: "pid" }>;

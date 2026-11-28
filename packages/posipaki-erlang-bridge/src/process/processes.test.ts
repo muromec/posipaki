@@ -6,8 +6,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { defineActor, defineMessages, type AnyProcess } from "posipaki";
 
-import { makeCluster, nodeRef } from "./cluster.js";
-import { startNode, type ErlangNode } from "./node.js";
+import { makeCluster, nodeRef } from "../node/cluster.js";
+import { startNode, type ErlangNode } from "../node/node.js";
 import {
   forHere,
   forWire,
@@ -20,7 +20,7 @@ import {
   type ErlangProcess,
   type PidTerm,
 } from "./processes.js";
-import { atom, binary, list, map, pid, tuple } from "./terms.js";
+import { atom, binary, list, map, pid, tuple } from "../etf/terms.js";
 
 /** A process of this side, so a term can carry one and a case can say who is sending. */
 const Sender = defineActor({

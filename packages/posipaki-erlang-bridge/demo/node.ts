@@ -15,8 +15,8 @@
  * It serves until stopped: ^C is how it ends.
  */
 
-import { makeCluster } from "../src/cluster.js";
-import { startNode } from "../src/node.js";
+import { makeCluster } from "../src/node/cluster.js";
+import { startNode } from "../src/node/node.js";
 import { Answerer } from "./answerer.js";
 import { cookieOf, nameOf } from "./settings.js";
 

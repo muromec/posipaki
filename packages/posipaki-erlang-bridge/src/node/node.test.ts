@@ -9,12 +9,12 @@ import { defineActor, defineMessages } from "posipaki";
 import type { Channel } from "posipaki/port";
 
 import { makeCluster, nodeRef } from "./cluster.js";
-import { open } from "./connection.js";
-import { listen } from "./listen.js";
-import type { WireMessage } from "./messages.js";
+import { open } from "../connection/connection.js";
+import { listen } from "../connection/listen.js";
+import type { WireMessage } from "../connection/messages.js";
 import { forgetNode, nodeNamed, startNode, type ErlangNode, type EtfTerm } from "./node.js";
-import { processTerm, show, type ErlangProcess, type VisibleTerm } from "./processes.js";
-import { atom, binary, pid, reference, tuple } from "./terms.js";
+import { processTerm, show, type ErlangProcess, type VisibleTerm } from "../process/processes.js";
+import { atom, binary, pid, reference, tuple } from "../etf/terms.js";
 
 const CLUSTER = "node-test";
 const COOKIE = "pocookie";

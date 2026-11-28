@@ -26,8 +26,8 @@ import {
   type ProcessHandle,
   type Watch,
 } from "./cluster.js";
-import { open } from "./connection.js";
-import type { Control } from "./control.js";
+import { open } from "../connection/connection.js";
+import type { Control } from "../connection/control.js";
 import {
   epmdPort,
   epmdRegister,
@@ -36,10 +36,10 @@ import {
   serveEpmd,
   type Mapper,
   type Registration,
-} from "./epmd.js";
-import { DEFAULT_TIMEOUT_MS, type Peer } from "./handshake.js";
-import { listen, type Listener } from "./listen.js";
-import type { WireMessage } from "./messages.js";
+} from "../epmd/epmd.js";
+import { DEFAULT_TIMEOUT_MS, type Peer } from "../connection/handshake.js";
+import { listen, type Listener } from "../connection/listen.js";
+import type { WireMessage } from "../connection/messages.js";
 import {
   forHere,
   forWire,
@@ -49,9 +49,9 @@ import {
   type Start,
   type TermSender,
   type VisibleTerm,
-} from "./processes.js";
-import { atom, binary, integer, list, reference, render, tuple, type Term } from "./terms.js";
-import { withTimeout } from "./timeout.js";
+} from "../process/processes.js";
+import { atom, binary, integer, list, reference, render, tuple, type Term } from "../etf/terms.js";
+import { withTimeout } from "../timeout.js";
 
 /**
  * A term, either direction.
