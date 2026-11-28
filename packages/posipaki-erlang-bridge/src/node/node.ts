@@ -389,7 +389,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     void process.wait().then(
       () => {
         forget(process);
-        ended(process, atom("normal"));
+        ended(process, reasonOf(process.exitReason));
       },
       (failure: unknown) => {
         forget(process);
@@ -941,6 +941,10 @@ function described(control: Control): string {
 
 /** The reason a process of this node is over: the term it ended with, or an error worded for the protocol. */
 function reasonOf(end: unknown): Term {
+  // `"stopped"` is this runtime's word for a stop that was agreed to, and a watcher reads that as `normal`; a term it
+  // ended with is what it said; a string is the word it said, as an atom; anything else is a failure, worded as one.
+  if (end === undefined || end === "stopped") return atom("normal");
+  if (typeof end === "string") return atom(end);
   return isTerm(end) ? end : failureTerm(end);
 }
 

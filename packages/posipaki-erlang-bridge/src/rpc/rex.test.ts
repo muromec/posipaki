@@ -117,6 +117,33 @@ describe("a factory a node exports", () => {
   });
 });
 
+  it("reads what a started process said as the reason it ended", async () => {
+    const { served, caller } = await pair();
+    const Ends = defineActor({
+      name: "ends",
+      inMessages: defineMessages<EtfTerm>(),
+      outMessages: defineMessages<never>(),
+      setup: (args: readonly VisibleTerm[]) => args,
+      handlers: {
+        async ETF_RAW(asked: EtfTerm) {
+          // Ends with the term it was handed, which is what the caller's watch has to read.
+          this.exit(asked.body);
+        },
+      },
+    });
+    served.exportSpawn("ends:now/0", Ends);
+    const started = await caller.spawn(nodeRef(`served-${clusters}`, "127.0.0.1"), {
+      module: "ends",
+      function: "now",
+      args: [],
+    });
+
+    const ended = (await caller.watch(started.pid)).ended;
+    await caller.send(started.pid, tuple(atom("done"), binary(Buffer.from("as asked", "utf8"))));
+
+    expect(show(await ended)).toBe("{done, as asked}");
+  });
+
 describe("the RPC server", () => {
   it("answers a call the way rpc:call reads it, and reports an unknown function as undefined", async () => {
     const { served, caller } = await pair();

@@ -91,15 +91,78 @@ export const Rex = defineActor({
   },
 });
 
+/** The name OTP 23 and later asks a node for: `erpc:call` spawns this, and reads the answer as an exit reason. */
+export const ERPC_CALL = "erpc:execute_call/4";
+
+/** `{Ref, return, Value}`: what the caller of `erpc:call` reads as the value. */
+function returned(ref: VisibleTerm, value: VisibleTerm): VisibleTerm {
+  return tuple(ref, atom("return"), value);
+}
+
 /**
- * Starts the RPC server on a node, registered under `rex`.
+ * The reason a process of this side ends with, for a call it was started to make.
  *
- * Optional: a node without one is a node no older `rpc:call` reaches, and erts drops a message to a name nobody holds
+ * `erpc` reads the four shapes below out of the exit reason of the process it spawned: a value, a throw, an exit, or an
+ * error with the stack cut down to the call itself. A name nothing is exported under is the same `undef` an Erlang node
+ * raises when `apply` meets nothing.
+ */
+async function reasonFor(
+  node: ErlangNode,
+  table: RpcTable,
+  ref: VisibleTerm,
+  module: string,
+  fname: string,
+  args: readonly VisibleTerm[],
+): Promise<VisibleTerm> {
+  const at = location(module, fname, args);
+  const fn = table[`${module}:${fname}/${args.length}`];
+  if (fn === undefined) return tuple(ref, atom("error"), atom("undef"), list(at));
+  try {
+    return returned(ref, await fn(...args));
+  } catch (failure) {
+    const said = failure instanceof Error ? failure.message : String(failure);
+    return tuple(ref, atom("error"), binary(Buffer.from(said, "utf8")), list(at));
+  }
+}
+
+/**
+ * The export `erpc:execute_call/4`: it runs the call the row names, and ends with the reason the caller reads.
+ *
+ * The node and the table are this definition's own because they are the runtime it serves; what the peer sends is what
+ * `setup` is given, as for every export.
+ */
+function erpcDefinition(node: ErlangNode, table: RpcTable) {
+  return defineActor({
+    name: "erpc",
+    inMessages: defineMessages<EtfTerm>(),
+    outMessages: defineMessages<never>(),
+    setup: (args: readonly VisibleTerm[]) => args,
+    async afterStart() {
+      const [ref, module, fname, args] = this.state;
+      if (ref === undefined || module?.kind !== "atom" || fname?.kind !== "atom" || args?.kind !== "list") {
+        this.exit(tuple(atom("error"), atom("erpc"), atom("badarg")));
+        return;
+      }
+      this.exit(await reasonFor(node, table, ref, module.name, fname.name, args.items));
+    },
+    handlers: {
+      async ETF_RAW(_asked: EtfTerm) {
+        // Started for one call: what a peer says to it afterwards is not this process's to answer.
+      },
+    },
+  });
+}
+
+/**
+ * Starts the RPC server on a node: `rex` for an older `rpc:call`, and `erpc:execute_call/4` for one from OTP 23 on.
+ *
+ * Optional: a node without one is a node no `rpc:call` reaches, and erts drops a message to a name nobody holds
  * without a word — which is why a caller must give its call a timeout.
  */
 export async function startRpc(node: ErlangNode, table: RpcTable): Promise<Awaited<ReturnType<typeof Rex.spawn>>> {
   const rex = await Rex.spawn({ node, table });
   node.registerProcess(RPC_NAME, rex);
+  node.exportSpawn(ERPC_CALL, erpcDefinition(node, table));
   return rex;
 }
 

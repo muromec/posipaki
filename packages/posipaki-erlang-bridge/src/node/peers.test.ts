@@ -257,7 +257,7 @@ describe("the mapper a node joins", () => {
 });
 
 describe("a watch this side sets", () => {
-  it("settles with normal when the process ends, watched by pid and by name", async () => {
+  it("settles with what the process said when it ends, watched by pid and by name", async () => {
     const { node, pid } = await served("answer");
     const mine = await nodeAt(node.port);
     const byPid = (await mine.watch(pid)).ended;
@@ -267,8 +267,8 @@ describe("a watch this side sets", () => {
     // process ends, so neither answer is a noproc.
     await mine.send(pid, atom("end"));
 
-    expect(await byPid).toEqual(atom("normal"));
-    expect(await byName).toEqual(atom("normal"));
+    expect(await byPid).toEqual(atom("done"));
+    expect(await byName).toEqual(atom("done"));
   });
 
   it("settles as noconnection when the node it watched on goes", async () => {
