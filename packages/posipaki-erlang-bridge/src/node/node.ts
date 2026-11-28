@@ -939,15 +939,14 @@ function described(control: Control): string {
   return `the pid ${control.to.node}.${control.to.id}`;
 }
 
-/** The reason a process of this node is over: the term it ended with, or an error worded for the protocol. */
+/** The reason a process of this node is over: what it said, or `normal` for a process that said nothing. */
 function reasonOf(end: unknown): Term {
-  // `"stopped"` is this runtime's word for a stop that was agreed to, and a watcher reads that as `normal`; a term it
-  // ended with is what it said; a string is the word it said, as an atom; anything else is a failure, worded as one.
+  // A stop this runtime agreed to is not news: a watcher reads it as `normal`.
   if (end === undefined || end === "stopped") return atom("normal");
-  if (typeof end === "string") return atom(end);
-  return isTerm(end) ? end : failureTerm(end);
+  if (isTerm(end)) return end;
+  if (typeof end === "string") return binary(Buffer.from(end, "utf8"));
+  return failureTerm(end);
 }
-
 /** Whether a value is an ETF term: what an actor ends with when it means to say a term as its reason. */
 function isTerm(value: unknown): value is Term {
   if (typeof value !== "object" || value === null) return false;

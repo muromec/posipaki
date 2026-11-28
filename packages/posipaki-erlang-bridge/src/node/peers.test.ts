@@ -18,7 +18,7 @@ import type { Peer } from "../connection/handshake.ts";
 import { listen, type Listener } from "../connection/listen.ts";
 import type { WireMessage } from "../connection/messages.ts";
 import { startNode, type ErlangNode, type EtfTerm } from "./node.ts";
-import { atom, integer, list, pid as pidTerm, tuple, type Term } from "../etf/terms.ts";
+import { atom, binary, integer, list, pid as pidTerm, tuple, type Term } from "../etf/terms.ts";
 
 const COOKIE = "pocookie";
 const PEER = "peer@127.0.0.1";
@@ -267,8 +267,8 @@ describe("a watch this side sets", () => {
     // process ends, so neither answer is a noproc.
     await mine.send(pid, atom("end"));
 
-    expect(await byPid).toEqual(atom("done"));
-    expect(await byName).toEqual(atom("done"));
+    expect(await byPid).toEqual(binary(Buffer.from("done", "utf8")));
+    expect(await byName).toEqual(binary(Buffer.from("done", "utf8")));
   });
 
   it("settles as noconnection when the node it watched on goes", async () => {
