@@ -13,6 +13,7 @@ import type { AnyProcess } from "posipaki";
 import type { NodeRef, ProcessHandle, Watch } from "../node/cluster.ts";
 import type { ErlangNode } from "../node/node.ts";
 import { render, type Term } from "../etf/terms.ts";
+import { toTerm, type Value } from "../etf/values.ts";
 
 /** A pid, as the wire writes it. */
 export type PidTerm = Extract<Term, { kind: "pid" }>;
@@ -137,8 +138,10 @@ export interface Start {
  */
 export interface ErlangProcess {
   readonly pid: PidTerm;
-  /** One term to it: `{2, '', To}` carries no sender. */
-  send(body: VisibleTerm): Promise<void>;
+  /** One value to it: `{2, '', To}` carries no sender. */
+  send(body: Value): Promise<void>;
+  /** One term to it, for a shape a value cannot say. */
+  sendRaw(body: VisibleTerm): Promise<void>;
   /** A watch on it: settles with the reason it ended and never rejects. Nothing is owed the other way. */
   monitor(): Promise<Watch>;
   /** Ends it with `kill`. The wire wants a sender, and this side mints one. */
@@ -160,7 +163,9 @@ export interface ErlangNamedProcess {
   readonly ref: NodeRef;
   readonly name: string;
   /** One term to the name: `{6, From, '', Name}` carries the process sending it. */
-  send(body: VisibleTerm, from: TermSender): Promise<void>;
+  /** One value to the name; for a shape a value cannot say, `sendRaw`. */
+  send(body: Value, from: TermSender): Promise<void>;
+  sendRaw(body: VisibleTerm, from: TermSender): Promise<void>;
   /** A watch on the name. `{19}` may carry a name, and the answer names the pid it resolved to. */
   monitor(): Promise<Watch>;
 }
@@ -179,6 +184,9 @@ export function processAt(pid: PidTerm, node: ErlangNode): ErlangProcess {
   return {
     pid,
     async send(body) {
+      await node.send(pid, toTerm(body, (handle) => node.pidOf(handle)));
+    },
+    async sendRaw(body) {
       await node.send(pid, forWire(body, (handle) => node.pidOf(handle)));
     },
     monitor: watch,
@@ -203,6 +211,9 @@ export function processNamed(ref: NodeRef, name: string, node: ErlangNode): Erla
     ref,
     name,
     async send(body, from) {
+      await node.sendReg(name, ref, toTerm(body, (handle) => node.pidOf(handle)), from);
+    },
+    async sendRaw(body, from) {
       await node.sendReg(name, ref, forWire(body, (handle) => node.pidOf(handle)), from);
     },
     monitor: () => node.watchName(ref, name),

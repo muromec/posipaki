@@ -86,8 +86,8 @@ export function erlangActor<Args>(
       async ETF_RAW(asked: EtfTerm) {
         const far = this.state.private.far;
         // `{6}` names its sender and `{2}` has no slot for one: which verb goes out depends on what this stands for.
-        if ("pid" in far) await far.send(asked.body);
-        else await far.send(asked.body, this.self);
+        if ("pid" in far) await far.sendRaw(asked.body);
+        else await far.sendRaw(asked.body, this.self);
       },
     },
   });

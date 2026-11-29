@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { makeCluster, nodeRef, type NodeRef, type PidTerm } from "../src/node/cluster.ts";
-import { startNode, type EtfTerm, type ErlangNode } from "../src/node/node.ts";
+import { startNode, type EtfValue, type ErlangNode } from "../src/node/node.ts";
 import { binary, tuple, type Term } from "../src/etf/terms.ts";
 import { Cli } from "./cli.ts";
 
@@ -69,7 +69,11 @@ describe("Cli", () => {
     expect(term.items[0]).toEqual(erlang.pidOf(cli));
 
     // A term the node would deliver to the CLI is its in-message, and it ends the actor.
-    const answered: EtfTerm = { type: "ETF_RAW", body: binary(Buffer.from("echo: hi", "utf8")) };
+    const answered: EtfValue = {
+      type: "ETF",
+      value: Buffer.from("echo: hi", "utf8"),
+      raw: binary(Buffer.from("echo: hi", "utf8")),
+    };
     await cli.send(answered);
     await cli.wait();
 

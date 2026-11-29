@@ -103,6 +103,7 @@ export {
   startNode,
   type ErlangNode,
   type EtfTerm,
+  type EtfValue,
   type NodeOptions,
   type SpawnExport,
 } from "./node/node.ts";

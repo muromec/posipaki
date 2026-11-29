@@ -10,7 +10,7 @@ import { makeCluster, nodeRef } from "../node/cluster.ts";
 import { startNode, type ErlangNode } from "../node/node.ts";
 import { atom, binary, integer, tuple } from "../etf/terms.ts";
 import { processTerm, show, type VisibleTerm } from "../process/processes.ts";
-import type { EtfTerm } from "../node/node.ts";
+import type { EtfTerm, EtfValue } from "../node/node.ts";
 import { erlangFunctions, startRpc } from "./rex.ts";
 
 const COOKIE = "test";
@@ -29,7 +29,7 @@ const Greeter = defineActor({
   setup: (args: readonly VisibleTerm[]) => ({ args }),
   async afterStart() {
     const [to] = this.state.args;
-    if (to?.kind === "remote") await to.process.send(tuple(atom("hello"), processTerm(this.self)));
+    if (to?.kind === "remote") await to.process.send([Symbol.for("hello"), this.self]);
   },
   handlers: {
     async ETF_RAW(_asked: EtfTerm) {
@@ -41,12 +41,12 @@ const Greeter = defineActor({
 /** Records what a peer sent it, so the caller can look at the term. */
 const Listener = defineActor({
   name: "listener",
-  inMessages: defineMessages<EtfTerm>(),
+  inMessages: defineMessages<EtfValue>(),
   outMessages: defineMessages<never>(),
   setup: () => ({ heard: [] as string[] }),
   handlers: {
-    async ETF_RAW(asked: EtfTerm) {
-      this.state.heard.push(show(asked.body));
+    async ETF(asked: EtfValue) {
+      this.state.heard.push(show(asked.raw));
     },
   },
 });
@@ -80,7 +80,7 @@ describe("a factory a node exports", () => {
   it("starts the definition for a peer, answers its pid, and the process writes to a pid of the caller", async () => {
     const { served, caller } = await pair();
     const heard = await Listener.spawn(undefined);
-    served.exportSpawn("greeter:hello/1", Greeter);
+    served.exportSpawn("greeter:hello/1", Greeter, { raw: true });
 
     const started = await caller.spawn(nodeRef(`served-${clusters}`, "127.0.0.1"), {
       module: "greeter",
@@ -100,7 +100,7 @@ describe("a factory a node exports", () => {
 
   it("refuses a name nothing was exported under, and the caller is told why", async () => {
     const { served, caller } = await pair();
-    served.exportSpawn("greeter:hello/1", Greeter);
+    served.exportSpawn("greeter:hello/1", Greeter, { raw: true });
 
     const refused = caller.spawn(nodeRef(`served-${clusters}`, "127.0.0.1"), {
       module: "greeter",
@@ -131,7 +131,7 @@ describe("a factory a node exports", () => {
         },
       },
     });
-    served.exportSpawn("ends:now/0", Ends);
+    served.exportSpawn("ends:now/0", Ends, { raw: true });
     const started = await caller.spawn(nodeRef(`served-${clusters}`, "127.0.0.1"), {
       module: "ends",
       function: "now",

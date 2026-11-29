@@ -83,7 +83,7 @@ export const Rex = defineActor({
       }
       // Started and not awaited: the next call is dispatched while this one runs, as rex does on a stock node.
       void answerOf(this.state.table, call)
-        .then((answer) => call.to.send(forWire(answer, (process) => this.state.node.pidOf(process))))
+        .then((answer) => call.to.sendRaw(forWire(answer, (process) => this.state.node.pidOf(process))))
         .catch((failure: unknown) => {
           console.error(`rex: could not answer: ${failure instanceof Error ? failure.message : String(failure)}`);
         });
@@ -161,8 +161,8 @@ function erpcDefinition(node: ErlangNode, table: RpcTable) {
  */
 export async function startRpc(node: ErlangNode, table: RpcTable): Promise<Awaited<ReturnType<typeof Rex.spawn>>> {
   const rex = await Rex.spawn({ node, table });
-  node.registerProcess(RPC_NAME, rex);
-  node.exportSpawn(ERPC_CALL, erpcDefinition(node, table));
+  node.registerProcess(RPC_NAME, rex, { raw: true });
+  node.exportSpawn(ERPC_CALL, erpcDefinition(node, table), { raw: true });
   return rex;
 }
 

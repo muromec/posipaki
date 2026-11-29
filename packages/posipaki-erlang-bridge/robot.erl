@@ -53,7 +53,7 @@ await(Name, Pending, Deadline) ->
             PidMonitor = monitor(process, Pid),
             io:format("whois ~p: ~p (~p)~n", [Name, Pid, PidMonitor]),
             io:format("asking ~p to exit~n", [Pid]),
-            Pid ! <<"exit">>,
+            Pid ! exit,
             await(Name, [PidMonitor | Pending], Deadline);
         {'DOWN', Monitor, process, Watched, Reason} ->
             io:format("down ~p ~p ~p~n", [Monitor, Watched, Reason]),

@@ -47,7 +47,7 @@ const Answerer = defineActor({
       const to = namedIn(asked.body);
       if (to === undefined) return;
       // An answer is a send of the actor's own, to the process the term names: nothing emits.
-      await to.send(tuple(processTerm(this.self), binary(Buffer.from("done", "utf8"))));
+      await to.send([this.self, Buffer.from("done")]);
     },
   },
 });
@@ -100,7 +100,7 @@ async function serving(): Promise<Serving> {
   // The node is only asked where to listen: a test names the port itself and leaves the box's mapper out of it.
   const node = await starting();
   const answerer = await Answerer.spawn(undefined);
-  node.registerProcess("answer", answerer);
+  node.registerProcess("answer", answerer, { raw: true });
   const opened = await open(node.port, { host: "127.0.0.1", node: "probe", cookie: COOKIE, self: PEER, creation: 9 });
   const frames: WireMessage[] = [];
   const arrived = arriving(frames);
@@ -246,7 +246,7 @@ describe("a node", () => {
     const { node } = await serving();
     const other = await Answerer.spawn(undefined);
     running.push(async () => other.stop());
-    expect(() => node.registerProcess("answer", other)).toThrow(/already serves answer/);
+    expect(() => node.registerProcess("answer", other, { raw: true })).toThrow(/already serves answer/);
   });
 
   it("runs one node per cluster name: two would mint the same pids", async () => {
@@ -388,7 +388,7 @@ describe("a node", () => {
   it("answers a watch with the failure a process died of, not with normal", async () => {
     const { node, peer, frames, arrived } = await serving();
     const crasher = await Crasher.spawn(undefined);
-    node.registerProcess("crash", crasher);
+    node.registerProcess("crash", crasher, { raw: true });
     running.push(async () => crasher.stop());
     const address = node.pidOf(crasher);
     const ref = reference(PEER, 14);

@@ -77,6 +77,26 @@ pid and by name (`noproc` for an address nobody serves), links, exits, and ticks
 - `makeErlangFactory({node, module, fname})` — starts `module:fname` there, with the fork's args as its parameters.
 - `ErlangProcess` has `send`, `monitor`, `kill`, `link` and `wait`; `ErlangNamedProcess` has `send` and `monitor`.
 
+## What a process is handed
+
+A process this node delivers to is handed the term as a **value**, unless it asked for the term itself:
+
+| term | value |
+| --- | --- |
+| `<<"back">>` | `Uint8Array` |
+| `"back"` (an Erlang string) | `string` |
+| `hello` (atom) | `Symbol.for("hello")` |
+| `{hello, Pid}` | `[Symbol.for("hello"), Pid]`, the pid a handle to send to |
+| `[a, b]` (a list) | `ErlangList`, because an array is a tuple |
+| a map | `Map` |
+
+`registerProcess(name, process, { raw: false })` and `exportSpawn(name, definition, { raw: false })` take the option;
+`raw: true` hands the process `{ type: "ETF_RAW", body }` instead, which is what a protocol-level actor wants. The
+converted message is `{ type: "ETF", value, raw }`, so the original term is always beside the value.
+
+Outward is the same pair: `send(value)` converts, `sendRaw(term)` does not. A JS `string` goes out as an Erlang string, and
+a binary is written from a `Uint8Array`.
+
 ## Not supported
 
 - No atom cache and no fragments, so every message is a plain term and a pass-through byte, the way `ei` sends them.

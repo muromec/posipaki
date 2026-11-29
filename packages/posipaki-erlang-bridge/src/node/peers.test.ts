@@ -104,7 +104,7 @@ async function served(name: string) {
   });
   nodes.push(node);
   const proc = await Stand.spawn(undefined);
-  node.registerProcess(name, proc);
+  node.registerProcess(name, proc, { raw: true });
   return { node, proc, pid: node.pidOf(proc) };
 }
 

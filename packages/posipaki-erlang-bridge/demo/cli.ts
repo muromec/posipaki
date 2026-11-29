@@ -10,7 +10,7 @@ import { defineActor, defineMessages } from "posipaki";
 
 import { makeErlangRef } from "../src/process/actor.ts";
 import type { NodeRef } from "../src/node/cluster.ts";
-import { nodeNamed, type EtfTerm } from "../src/node/node.ts";
+import { nodeNamed, type EtfValue } from "../src/node/node.ts";
 import { processTerm, show } from "../src/process/processes.ts";
 import { binary, tuple } from "../src/etf/terms.ts";
 
@@ -26,7 +26,7 @@ export interface CliArgs {
 /** Asks one name on one node, and ends with the answer printed. */
 export const Cli = defineActor({
   name: "cli",
-  inMessages: defineMessages<EtfTerm>(),
+  inMessages: defineMessages<EtfValue>(),
   outMessages: defineMessages<never>(),
 
   async setup(args: CliArgs) {
@@ -42,8 +42,8 @@ export const Cli = defineActor({
   },
 
   handlers: {
-    ETF_RAW(asked: EtfTerm) {
-      console.log(show(asked.body));
+    ETF(asked: EtfValue) {
+      console.log(show(asked.raw));
       this.exit("the answer is printed");
     },
   },

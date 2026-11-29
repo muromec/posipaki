@@ -51,6 +51,7 @@ import {
   type VisibleTerm,
 } from "../process/processes.ts";
 import { atom, binary, integer, list, reference, render, tuple, type Term } from "../etf/terms.ts";
+import { toValue, type Value } from "../etf/values.ts";
 import { withTimeout } from "../timeout.ts";
 
 /**
@@ -62,6 +63,15 @@ import { withTimeout } from "../timeout.ts";
 export interface EtfTerm {
   type: "ETF_RAW";
   body: VisibleTerm;
+}
+
+/** What a process registered `raw: true` is handed: the term, as it arrived. */
+export interface EtfValue {
+  type: "ETF";
+  /** The term as a value: a binary is `Uint8Array`, a string is a string, an atom is a symbol, a tuple is an array. */
+  value: Value;
+  /** The same term, as the term it was: what `sendRaw` takes and what a handler reads when it needs the shape. */
+  raw: VisibleTerm;
 }
 
 /** A watch a peer set on a process of this node, until the process ends or the peer cancels it. */
@@ -139,13 +149,13 @@ export interface ErlangNode {
   unlink(from: PidTerm, to: PidTerm): Promise<void>;
   readonly port: number;
   /** Registers a process under a name: what another node addresses it by. A name already held is refused. */
-  registerProcess(name: string, process: AnyProcess): void;
+  registerProcess(name: string, process: AnyProcess, options?: { raw?: boolean }): void;
   /**
    * Exports an actor definition under `module:function/arity`, for a peer that asks this node to start it.
    *
    * What the request carried is what the definition is given: the terms, in order, as its args.
    */
-  exportSpawn(name: string, definition: SpawnExport): void;
+  exportSpawn(name: string, definition: SpawnExport, options?: { raw?: boolean }): void;
   /** The pids this node serves, in the order they were minted. */
   pids(): PidTerm[];
   /** The names this node serves. */
@@ -350,14 +360,15 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       console.error(`erlang-node: ${self} was addressed ${described(control)}, which serves nobody here`);
       return;
     }
-
-    const asked: EtfTerm = {
-      type: "ETF_RAW",
-      body: forHere(said.payload ?? atom(""), {
-        here: (pid) => servedBy(pid),
-        there: (pid) => processAt(pid, made),
-      }),
-    };
+    const term: VisibleTerm = forHere(said.payload ?? atom(""), {
+      here: (pid) => servedBy(pid),
+      there: (pid) => processAt(pid, made),
+    });
+    // `raw: true` is handed the term; everyone else the value it is, with the term beside it for what a value cannot
+    // say — a ref, a list where an array would be a tuple.
+    const asked = rawOnly.has(process.id)
+      ? ({ type: "ETF_RAW", body: term } satisfies EtfTerm)
+      : ({ type: "ETF", value: toValue(term), raw: term } satisfies EtfValue);
     // Which node it came from: the one sender fact both kinds of send have between them.
     const from = peers.get(messages);
     void process.send(asked, from === undefined ? undefined : { fromName: from, fromId: Symbol.for(from) });
@@ -382,6 +393,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       if (served.id === process.id) byName.delete(name);
     }
     byId.delete(process.id);
+    rawOnly.delete(process.id);
   };
 
   /** Puts a process in the pid table: what a `{2}` to its address resolves against. Idempotent. */
@@ -403,23 +415,30 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     );
   };
   /** Registers a process under a name: what a `{6}` resolves against. A name already held by another is refused. */
-  const registerProcess = (name: string, process: AnyProcess): void => {
+  const registerProcess = (name: string, process: AnyProcess, options: { raw?: boolean } = {}): void => {
     const known = byName.get(name);
     if (known !== undefined && known.id !== process.id) {
       throw new Error(`${self} already serves ${name} with ${known.pname}`);
     }
     byName.set(name, process);
+    if (options.raw === true) rawOnly.add(process.id);
     pidOf(process);
   };
 
   /** The actor definitions a peer may ask this node to start, by `module:function/arity`. */
-  const factories = new Map<string, SpawnExport>();
+  const factories = new Map<string, { definition: SpawnExport; raw: boolean }>();
+  /** The processes handed the term itself: everyone else is handed the value and the raw term beside it. */
+  const rawOnly = new Set<symbol>();
   /** Exports a definition under the name a spawn request composes from its module, function and arity. */
-  const exportSpawn = (name: string, definition: SpawnExport): void => {
+  const exportSpawn = (
+    name: string,
+    definition: SpawnExport,
+    options: { raw?: boolean } = {},
+  ): void => {
     if (!/^[a-zA-Z_][\w.]*:[a-zA-Z_]\w*\/\d+$/.test(name)) {
       throw new Error(`${name} is not a spawn name: a definition is exported as module:function/arity`);
     }
-    factories.set(name, definition);
+    factories.set(name, { definition, raw: options.raw === true });
   };
   /** The pids this node serves, in the order they were minted. */
   const servedPids = (): PidTerm[] => [...pids.values()];
@@ -454,8 +473,8 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       await refuse(tuple(atom("error"), atom("badarg")));
       return;
     }
-    const definition = factories.get(`${call.module}:${call.function}/${call.arity}`);
-    if (definition === undefined) {
+    const exported = factories.get(`${call.module}:${call.function}/${call.arity}`);
+    if (exported === undefined) {
       // What erts says when `apply` meets nothing: the module, the function and the arity it looked for.
       await refuse(
         tuple(atom("error"), tuple(atom("undef"), tuple(atom(call.module), atom(call.function), integer(call.arity)))),
@@ -469,7 +488,8 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     );
     let started: AnyProcess;
     try {
-      started = await definition.spawn(args);
+      started = await exported.definition.spawn(args);
+      if (exported.raw) rawOnly.add(started.id);
     } catch (failure) {
       await refuse(tuple(atom("error"), failureTerm(failure)));
       return;

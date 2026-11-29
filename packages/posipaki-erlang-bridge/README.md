@@ -34,8 +34,15 @@ const node = await startNode({ self: "posipaki@10.0.0.2", cookie });
 node.registerProcess("posipaki", answerer);    // an ordinary posipaki actor
 ```
 
-The process is handed each term as an `ETF_RAW` in-message, and answers with an ordinary send: an answer names the
-address it goes to, so a served process is never given a channel to write on.
+The process is handed each term as a value, and answers with an ordinary send: an answer names the address it goes to, so
+a served process is never given a channel to write on.
+
+## What a handler is handed
+
+A process this node delivers to gets the term as a value: `<<"back">>` a `Uint8Array`, an Erlang string a JS `string`, an
+atom a `Symbol.for(...)`, a tuple an array. `{ type: "ETF", value, raw }` carries the term beside it, and
+`registerProcess(..., { raw: true })` skips the conversion for a process that wants terms. Outward:
+`send(value)` converts, `sendRaw(term)` does not.
 
 ## A process a peer may start, and the calls it can make
 

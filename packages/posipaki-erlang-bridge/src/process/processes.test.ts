@@ -52,6 +52,7 @@ const pidOf = (process: AnyProcess): PidTerm => ({ ...OURS_PID, id: process.id =
 const peer = (address: PidTerm): ErlangProcess => ({
   pid: address,
   send: async () => undefined,
+  sendRaw: async () => undefined,
   monitor: () => new Promise(() => undefined),
   kill: async () => undefined,
   link: async () => undefined,
@@ -124,13 +125,13 @@ describe("a process of another node", () => {
   it("sends to a pid with no sender, and to a name with one", async () => {
     const { erlang, called } = await recording();
     // `{2, '', To}` has no sender field, so a process is written to without one.
-    await processAt(PEER_PID, erlang).send(atom("hi"));
+    await processAt(PEER_PID, erlang).sendRaw(atom("hi"));
     expect(called).toEqual(["send"]);
 
     // `{6, From, '', Name}` carries a sender, and the caller says who is sending.
     const sender = await Sender.spawn(undefined);
     const named = processNamed(nodeRef("robot", "192.168.88.20"), "relay", erlang);
-    await named.send(atom("hi"), sender);
+    await named.sendRaw(atom("hi"), sender);
     expect(called).toEqual(["send", "sendReg"]);
   });
 
@@ -144,7 +145,7 @@ describe("a process of another node", () => {
     // `{3, …}` and `{1, …}` carry pids, so a name has no pid to be exited or linked by: there is nothing to refuse at
     // runtime, and no such method on the type.
     const named = processNamed(nodeRef("robot", "192.168.88.20"), "relay", erlang);
-    expect(Object.keys(named).sort()).toEqual(["monitor", "name", "ref", "send"]);
+    expect(Object.keys(named).sort()).toEqual(["monitor", "name", "ref", "send", "sendRaw"]);
   });
 
   it("writes a sender as a pid: one over there as it stands, a process of this side minted", async () => {
