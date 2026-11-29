@@ -59,6 +59,7 @@ separate: it registers `rex` and exports `erpc:execute_call/4`, which is what a 
 | file | what it holds |
 | --- | --- |
 | `FEATURES.md` | what is supported, area by area, and what is not |
+| `ETF_TERMS.md` | values, terms, and the helpers that build them |
 | `docs/demo.md` | the walkthrough against a real Erlang node, both directions |
 | `docs/api.md` | the surfaces: cluster, node, and the actor level |
 | `STRUCTURE.md` | the five folders, file by file |

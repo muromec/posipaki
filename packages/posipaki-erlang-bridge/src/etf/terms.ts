@@ -38,24 +38,43 @@ export type Term<Also = never> =
 // A message is built the same way wherever it is built: `tuple([ourPid, binary(<<"hi">>)])`, and `write` is the only
 // thing that turns one into octets. Two ways to build — constructors and writers — was one way too many.
 
+/**
+ * The mark a term carries when it is a term already: a value that holds one is written as it is, not converted.
+ *
+ * The mark is a symbol and is not enumerable, so nothing that walks a term as data — an equality check, `JSON.stringify`
+ * — sees it.
+ */
+export const RAW = Symbol.for("etf.raw");
+
+/** The same term, marked: a value holding it sends it as it stands. */
+export function rawEtf<T>(term: T): T {
+  Object.defineProperty(term, RAW, { value: true });
+  return term;
+}
+
+/** Whether a value is a term built as one, and so goes out without being converted. */
+export function isRawEtf(value: unknown): value is Term {
+  return typeof value === "object" && value !== null && Reflect.get(value, RAW) === true;
+}
+
 /** An atom. */
 export function atom(name: string): Term {
-  return { kind: "atom", name };
+  return rawEtf({ kind: "atom", name });
 }
 
 /** An integer, whatever its size. */
 export function integer(value: number): Term {
-  return { kind: "int", value };
+  return rawEtf({ kind: "int", value });
 }
 
 /** A binary: the octets, as they are. */
 export function binary(bytes: Uint8Array): Term {
-  return { kind: "binary", bytes: Buffer.from(bytes) };
+  return rawEtf({ kind: "binary", bytes: Buffer.from(bytes) });
 }
 
 /** A process id on `node`, minted by the incarnation `creation` names. */
 export function pid(node: string, id: number, serial: number, creation: number): Extract<Term, { kind: "pid" }> {
-  return { kind: "pid", node, id, serial, creation };
+  return rawEtf({ kind: "pid", node, id, serial, creation });
 }
 
 /**
@@ -75,22 +94,22 @@ export function reference(
   const body = Buffer.alloc(4 + words.length * 4);
   body.writeUInt32BE(creation, 0);
   words.forEach((word, index) => body.writeUInt32BE(word, 4 + index * 4));
-  return { kind: "ref", node, bytes: Buffer.concat([head, atomBytes(node), body]) };
+  return rawEtf({ kind: "ref", node, bytes: Buffer.concat([head, atomBytes(node), body]) });
 }
 
 /** A tuple, which is what a message with an address in it always is. */
 export function tuple<Also = never>(...items: Term<Also>[]): Term<Also> {
-  return { kind: "tuple", items };
+  return rawEtf<Term<Also>>({ kind: "tuple", items });
 }
 
 /** A list, in the order it will be read. */
 export function list<Also = never>(...items: Term<Also>[]): Term<Also> {
-  return { kind: "list", items };
+  return rawEtf<Term<Also>>({ kind: "list", items });
 }
 
 /** A map, as its pairs. */
 export function map<Also = never>(...pairs: Array<[Term<Also>, Term<Also>]>): Term<Also> {
-  return { kind: "map", pairs };
+  return rawEtf<Term<Also>>({ kind: "map", pairs });
 }
 
 /** Reads the terms of a packet, one after another, from the byte after its version magic. */

@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { defineActor } from "posipaki";
 
-import { atom, binary, integer, list, map, pid, tuple, type Term } from "../etf/terms.ts";
+import { atom, binary, integer, isRawEtf, list, map, pid, rawEtf, tuple, type Term } from "../etf/terms.ts";
 import { ErlangList, toTerm, toValue, type Value } from "../etf/values.ts";
 import type { ErlangProcess, VisibleTerm } from "../process/processes.ts";
 
@@ -63,5 +63,24 @@ describe("the term a value is written as", () => {
 
   it("refuses a value it has no term for", () => {
     expect(() => written(Symbol())).toThrow(/without a description/);
+
+  });
+});
+describe("a term carried inside a value", () => {
+  it("is written as it stands, and everything around it still converts", () => {
+    const inside = tuple(atom("tags"), integer(1));
+    const value: Value = [Symbol.for("hello"), inside, 2];
+    expect(written(value)).toEqual(tuple(atom("hello"), tuple(atom("tags"), integer(1)), integer(2)));
+  });
+
+  it("is marked by every helper, so a hand-built container is not needed", () => {
+    expect(isRawEtf(atom("x"))).toBe(true);
+    expect(isRawEtf(tuple())).toBe(true);
+    expect(isRawEtf(binary(Buffer.from("x")))).toBe(true);
+  });
+
+  it("takes a literal marked with rawEtf, and refuses one that is not marked", () => {
+    expect(written(rawEtf({ kind: "atom", name: "hand" }))).toEqual(atom("hand"));
+    expect(() => written({ ...atom("loose") })).toThrow(/no term form/);
   });
 });

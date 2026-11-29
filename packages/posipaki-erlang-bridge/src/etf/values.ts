@@ -8,7 +8,7 @@
 import type { AnyProcess } from "posipaki";
 
 import type { ErlangProcess, VisibleTerm } from "../process/processes.ts";
-import { atom, binary, integer, list, map as mapTerm, tuple, type Term } from "./terms.ts";
+import { atom, binary, integer, isRawEtf, list, map as mapTerm, tuple, type Term } from "./terms.ts";
 
 /** An Erlang list, which an array cannot stand for because an array is a tuple. */
 export class ErlangList {
@@ -25,7 +25,9 @@ export type Value =
   | ErlangList
   | ReadonlyMap<Value, Value>
   | AnyProcess
-  | ErlangProcess;
+  | ErlangProcess
+  /** A term built as one: what a helper returns, written as it stands rather than converted. */
+  | Term;
 
 /** Whether a process is one of this side's, by the name every posipaki process has. */
 function isOurs(value: object): value is AnyProcess {
@@ -61,6 +63,8 @@ export function toValue(term: VisibleTerm): Value {
 
 /** The term a value is written as; a process of this side is minted an address by `pidOf`. */
 export function toTerm(value: Value, pidOf: (process: AnyProcess) => Term): Term {
+  // A term built as one — by a helper, or marked with `rawEtf` — is written as it stands; everything below it goes with it.
+  if (isRawEtf(value)) return value;
   if (typeof value === "symbol") {
     const name = value.description;
     if (name === undefined) throw new Error("a symbol without a description cannot be an atom");
