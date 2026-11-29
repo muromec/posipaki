@@ -1,118 +1,61 @@
-# What it speaks
+# What this can do
 
-Status: built, and measured against a live Erlang node from another host (OTP 27). Everything below was run; what was
-not is under [Not supported](#not-supported).
+Every line below was run against a live Erlang node (OTP 27) from another host. The gaps are at the end, in their own
+two kinds.
 
-## The term format — `etf/terms.ts`
+## Talking to an Erlang node
 
-Reads and writes the external term format: integers (small and 32-bit), floats, atoms (UTF-8 and Latin-1), binaries,
-strings, tuples, lists, maps, pids and references.
+- Send a term to a pid, and one to a registered name.
+- Watch a process, by pid or by the name its node holds it under; the watch answers with the reason it ended, or with
+  `noproc` for an address nobody serves, or `noconnection` when the node goes first.
+- End a process with `kill`, and link one to a process of this side so an end at either takes the other.
+- Ask a node to run a function, and hold a handle to the process it started: send to it, watch it, end it, wait for it.
+- Call a function there over `rex`, with a deadline, and read the value it answered.
 
-A reference crosses as the octets it arrived as and goes back the same way: its id is the other node's to mint. A pid of
-a process there is handed to a caller as an `ErlangProcess`, and a pid of a process here goes out as the address this
-node serves it at.
+## Being a node others reach
 
-## The connection — `connection/`
+- Listen on a port, and register the node's own name with the mapper at its host.
+- Serve actors by pid and by registered name.
+- Answer watches on a pid or on a name, `noproc` included.
+- Answer links and exits: an exit ends a served process unless its reason is `normal`.
+- Start an exported definition for a peer, with the terms that request carried as the definition's args, and answer its
+  pid — or the word it was refused with.
+- Answer `rpc:call`: `rex` for an older node, `erpc:execute_call/4` for OTP 23 and later, from a table this node fills.
 
-**Packets** (`frame.ts`): a packet announces its length, two bytes wide until the handshake ends and four after. An empty
-packet is a tick: it is answered and not handed up.
+## Speaking the protocol
 
-**The handshake** (`handshake.ts`): `initiate` for a connection this side opens, `accept` for one it takes. The cookie is
-proven in both directions with a challenge, a digest and a reply, and the connection is not handed on until it is.
+- Read and write the external term format: integers, floats, atoms in UTF-8 and Latin-1, binaries, strings, tuples,
+  lists, maps, pids and references.
+- Frame packets by the length they announce, and answer ticks.
+- Prove the cookie from either side: open a connection, or accept one.
+- Read and write the control messages a distribution message carries: send, registered send, exit, link, unlink, the
+  three a monitor is made of, and a start with its answer.
+- Be a mapper for one host: take a registration, answer a lookup, and stop finding a name whose registration ended.
 
-**Control messages** (`control.ts`), by opcode:
+## A process, as an actor here
 
-| opcode | what it says |
-| --- | --- |
-| `2` | a term for a pid; no sender |
-| `3` | a pid ended, with a reason |
-| `6` | a term for a registered name, with a sender |
-| `19`, `20`, `21` | a monitor was set, cancelled, or fired |
-| `1`, `4` | a link was made, or broken |
-| `29`, `31` | a start was asked for, and answered |
+- Stand for a process on another node: what the actor is given goes to it, and the actor ends when that process does,
+  with the same reason.
+- Hand a served process the term it was sent as a value — bytes, text, atoms, tuples — or the term itself when the
+  process asks for the raw form.
 
-Any other opcode is read as `other`, with its number, rather than skipped.
+## Not there: gaps in the protocol
 
-**Messages** (`messages.ts`): a frame is a status, a node's name, a challenge, a reply, an ack, or a message. `'N'` is the
-one tag the octets do not tell apart, so the reading takes the side it is for.
+- No atom cache and no fragments in the distribution header.
+- No bignums, funs, ports, or bitstrings other than binaries.
+- No encryption: the cookie authenticates the node, and the traffic is plain.
+- A spawn reply carrying a pid is not read by OTP 27's own `erlang:spawn_request/4`. The `{reply, error_only}` and
+  monitor path that `rpc:call` uses does work.
+- A process started here has no group leader: the pid a request names is kept and never written to.
+- Ticks are answered, not started.
 
-## The mapper — `epmd/`
+## Not there: decisions
 
-- `epmdPort` looks a name up at a host's mapper and answers the port that node listens on.
-- `mapperAnswers` asks whether a mapper answers at all.
-- `serveEpmd` is a mapper for one host: a node registers a name, a lookup gets the port back, and a name whose
-  registration ends stops being found.
-- `epmdRegister` registers this side. The registration is the connection: closing it is how a node says it is gone.
-- `posipaki-epmd` is the same mapper as a program, for a host whose nodes come and go.
-
-A node starts its own mapper when its cluster's policy says `"auto"`, and joins one that already answers.
-
-## A node — `node/node.ts`
-
-`startNode({clusterName, self, cookie, creation, flags, register, host, port, connectMs})`. One node runs per cluster; a
-second start under a name already taken is refused. `creation` is drawn when a run does not name one, and a pid minted
-under one incarnation is refused by another.
-
-| verb | what it does |
-| --- | --- |
-| `registerProcess(name, process)` | a name resolves to this process, for a `{6}` and for a monitor by name |
-| `pidOf(process)` / `processOf(pid)` | mints the address a process answers at, once; and the process a pid names here |
-| `send(pid, body)` | one term to a pid; the message carries no sender |
-| `sendReg(name, ref, body, from)` | one term to a name; a process of this side is minted as the sender, a pid is relayed as it stands |
-| `watch(pid)` / `watchName(ref, name)` | settle with the reason: `normal`, an error, `noproc`, `noconnection` |
-| `kill(pid)` | ends a process there with `kill` as the reason |
-| `link(from, to)` / `unlink(from, to)` | ties two processes: an end at either goes to the other |
-| `spawn(ref, {module, function, args})` | asks a node to run a function, and answers a handle to the process it started |
-| `rpc(ref, call, {timeoutMs})` | the same, and answers the function's value instead of a handle |
-| `close()` | lets the answers in flight go out, then ends the connections |
-
-In the other direction the node answers what a peer asks of the processes it serves: sends, registered sends, monitors by
-pid and by name (`noproc` for an address nobody serves), links, exits, and ticks.
-
-## The actor level — `process/`
-
-- `makeErlangRef({node, process})` — an actor that stands for a process there: a `SEND` writes its value to
-  it, and the actor ends when that process does, with the same reason.
-- `makeErlangConnect()` — the same, with the address in the fork's args.
-- `makeErlangFactory({node, module, fname})` — starts `module:fname` there, with the fork's args as its parameters.
-- `ErlangProcess` has `send`, `monitor`, `kill`, `link` and `wait`; `ErlangNamedProcess` has `send` and `monitor`.
-
-## What a process is handed
-
-A process this node delivers to is handed the term as a **value**, unless it asked for the term itself:
-
-| term | value |
-| --- | --- |
-| `<<"back">>` | `Uint8Array` |
-| `"back"` (an Erlang string) | `string` |
-| `hello` (atom) | `Symbol.for("hello")` |
-| `{hello, Pid}` | `[Symbol.for("hello"), Pid]`, the pid a handle to send to |
-| `[a, b]` (a list) | `ErlangList`, because an array is a tuple |
-| a map | `Map` |
-
-`registerProcess(name, process, { raw: false })` and `exportSpawn(name, definition, { raw: false })` take the option;
-`raw: true` hands the process `{ type: "ETF_RAW", body }` instead, which is what a protocol-level actor wants. The
-converted message is `{ type: "ETF", value, raw }`, so the original term is always beside the value.
-
-Outward is the same pair: `send(value)` converts, `sendRaw(term)` does not. A JS `string` goes out as an Erlang string, and
-a binary is written from a `Uint8Array`.
-
-## Not supported
-
-- No atom cache and no fragments, so every message is a plain term and a pass-through byte, the way `ei` sends them.
-- Bignums, funs, ports and bitstrings other than binaries are not read.
-- Links exist between a peer and the processes this node serves, and nowhere else: two actors of this side cannot link to
+- Links run between a peer and the processes this node serves, and nowhere else: two actors of this side cannot link to
   each other, because the runtime has parent and child rather than peers.
-- A watch answers `normal` for an end the process was asked for and `{error, Message}` for one it died of; the stack is
+- A watch answers `normal` for an end the process was asked for, and `{error, Message}` for one it died of. The stack is
   not carried.
-- A name is only a name where this side registers one. A message for a name nothing holds is complained about once and
-  dropped, as erts drops one.
-- A start is answered only for what this node exports — `node.exportSpawn("module:function/arity", definition)` — with
-  the terms the request carried as the definition's args; the request's `{reply, always | error_only | never}` and its
-  monitor are read, and a name nothing was exported under answers `{error, {undef, {M, F, A}}}`. A spawn reply carrying
-  a pid is not read by OTP 27's own `erlang:spawn_request/4`; the `{reply, error_only}` and monitor path `rpc:call` uses
-  works. A peer that reports an error to the group leader of a process started here sends a term this side may not read,
-  and that frame is complained about and dropped while the connection carries on.
-- A node of this side does not answer a start: `spawn` asks a node that runs BEAM code, and starting a definition of this
-  side at a peer waits on a registry. A peer that reports an error to the group leader of a process started here sends a
-- Distribution is not encrypted. The cookie authenticates; it does not protect the traffic.
+- A name means what this node registered under it, and nothing else. erts drops a message for a name nobody holds; this
+  side complains once, and carries on.
+- A node of this side runs no Erlang code: what a peer may start is what this node exported, and `spawn` there starts a
+  BEAM function.
