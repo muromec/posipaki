@@ -12,6 +12,8 @@ is written here.
 - Serve an actor as a process that node can address, by name and by pid.
 - Watch, link, kill and start processes over there, and be watched and linked by it.
 - Run a node of this side: a listener, a mapper when none answers, and a name other nodes can look up.
+- Let a peer start a process here: an exported definition, started by `{Module, Function, Args}`.
+- Answer `rpc:call` from a stock node — `erlang:node/0`, `whereis/1`, `processes/0`, and whatever else the table holds.
 
 ## A term there, and the answer back
 
@@ -34,6 +36,16 @@ node.registerProcess("posipaki", answerer);    // an ordinary posipaki actor
 
 The process is handed each term as an `ETF_RAW` in-message, and answers with an ordinary send: an answer names the
 address it goes to, so a served process is never given a channel to write on.
+
+## A process a peer may start, and the calls it can make
+
+```ts
+node.exportSpawn("greeter:start/1", Greeter);     // {greeter, start, [Term]} starts it, with the terms as its args
+await startRpc(node, erlangFunctions(node));      // rpc:call, from OTP 23 and later as from an older node
+```
+
+An exported definition is given the terms the spawn request carried, and answers its pid. `startRpc` is optional and
+separate: it registers `rex` and exports `erpc:execute_call/4`, which is what a stock node's `rpc:call` reaches for.
 
 ## Where to read next
 
