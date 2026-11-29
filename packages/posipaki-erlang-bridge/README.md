@@ -20,12 +20,12 @@ is written here.
 ```ts
 const node = await startNode({ self: "probe@10.0.0.2", cookie, register: false });
 const peer = await makeErlangRef({ node: nodeRef("robot", "10.0.0.3"), process: "hello_echo" }).spawn(undefined);
-await peer.send({ type: "ETF_RAW", body: tuple(processTerm(aProcess), binary("hi")) });
+await peer.send({ type: "SEND", value: [Symbol.for("hello"), aProcess, "hi"] });
 ```
 
-`makeErlangRef` is the actor that stands for that process: an `ETF_RAW` in-message is a term sent to it, and the actor
-ends when that process does. `makeErlangConnect` takes the address from the fork's args instead, and
-`makeErlangFactory` starts a function over there.
+`makeErlangRef` is the actor that stands for that process: a `SEND` writes the value it carries to it, and the actor ends
+when that process does. `makeErlangConnect` takes the address from the fork's args instead, and `makeErlangFactory` starts
+a function over there.
 
 ## Serving a process
 

@@ -13,7 +13,8 @@
 import { defineActor, defineMessages, type ActorDefinition } from "posipaki";
 
 import type { NodeRef, Watch } from "../node/cluster.ts";
-import { nodeNamed, type ErlangNode, type EtfTerm } from "../node/node.ts";
+import { nodeNamed, type ErlangNode } from "../node/node.ts";
+import type { Value } from "../etf/values.ts";
 import {
   processNamed,
   type ErlangNamedProcess,
@@ -55,18 +56,23 @@ export interface ErlangPublic {
 
 type ErlangState = { public: ErlangPublic; private: { far: ErlangProcess | ErlangNamedProcess } };
 
+/** What an actor standing for a process over there is told: the value to send it. */
+export interface ErlangSend {
+  type: "SEND";
+  value: Value;
+}
 /**
  * An actor over one process on another node.
  *
- * In `ETF_RAW {body}` writes the body to it. posipaki's `STOP` ends the actor, and the process over there is not told.
+ * A `SEND` writes the value it carries to it. posipaki's `STOP` ends the actor, and the process over there is not told.
  * When the process over there ends, this actor ends with the same reason.
  */
 export function erlangActor<Args>(
   spec: ErlangSpec<Args>,
-): ActorDefinition<Args, ErlangState, EtfTerm, never, {}> {
+): ActorDefinition<Args, ErlangState, ErlangSend, never, {}> {
   return defineActor({
     name: spec.name,
-    inMessages: defineMessages<EtfTerm>(),
+    inMessages: defineMessages<ErlangSend>(),
     outMessages: defineMessages<never>(),
 
     async setup(args: Args): Promise<ErlangState> {
@@ -83,30 +89,30 @@ export function erlangActor<Args>(
     },
 
     handlers: {
-      async ETF_RAW(asked: EtfTerm) {
+      async SEND(asked: ErlangSend) {
         const far = this.state.private.far;
         // `{6}` names its sender and `{2}` has no slot for one: which verb goes out depends on what this stands for.
-        if ("pid" in far) await far.sendRaw(asked.body);
-        else await far.sendRaw(asked.body, this.self);
+        if ("pid" in far) await far.send(asked.value);
+        else await far.send(asked.value, this.self);
       },
     },
   });
 }
 
 /** A process another node knows by name, with the address written where the definition is. */
-export function makeErlangRef(address: ErlangAddress): ActorDefinition<undefined, ErlangState, EtfTerm, never, {}> {
+export function makeErlangRef(address: ErlangAddress): ActorDefinition<undefined, ErlangState, ErlangSend, never, {}> {
   return erlangActor({ name: address.process, find: () => named(address) });
 }
 
 /** The same actor, with the address in the args it is forked with. */
-export function makeErlangConnect(): ActorDefinition<ErlangAddress, ErlangState, EtfTerm, never, {}> {
+export function makeErlangConnect(): ActorDefinition<ErlangAddress, ErlangState, ErlangSend, never, {}> {
   return erlangActor<ErlangAddress>({ name: "erlang", find: named });
 }
 
 /** A function started on another node, with the args it is forked with as that function's parameters. */
 export function makeErlangFactory(
   facts: ErlangFactory,
-): ActorDefinition<readonly VisibleTerm[], ErlangState, EtfTerm, never, {}> {
+): ActorDefinition<readonly VisibleTerm[], ErlangState, ErlangSend, never, {}> {
   return erlangActor({
     name: facts.fname,
     find: async (params: readonly VisibleTerm[]) => {

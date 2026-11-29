@@ -71,7 +71,7 @@ pid and by name (`noproc` for an address nobody serves), links, exits, and ticks
 
 ## The actor level — `process/`
 
-- `makeErlangRef({node, process})` — an actor that stands for a process there: an `ETF_RAW` in-message is a term sent to
+- `makeErlangRef({node, process})` — an actor that stands for a process there: a `SEND` writes its value to
   it, and the actor ends when that process does, with the same reason.
 - `makeErlangConnect()` — the same, with the address in the fork's args.
 - `makeErlangFactory({node, module, fname})` — starts `module:fname` there, with the fork's args as its parameters.

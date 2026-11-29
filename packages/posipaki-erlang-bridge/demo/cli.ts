@@ -11,7 +11,7 @@ import { defineActor, defineMessages } from "posipaki";
 import { makeErlangRef } from "../src/process/actor.ts";
 import type { NodeRef } from "../src/node/cluster.ts";
 import { nodeNamed, type EtfValue } from "../src/node/node.ts";
-import { processTerm, show } from "../src/process/processes.ts";
+import { show } from "../src/process/processes.ts";
 import { binary, tuple } from "../src/etf/terms.ts";
 
 export interface CliArgs {
@@ -37,7 +37,7 @@ export const Cli = defineActor({
       name: args.processName,
     });
     // The term names this process, and the layers turn that into an address on the way out and a handle on the way in.
-    await peer.send({ type: "ETF_RAW", body: tuple(processTerm(this.self), binary(Buffer.from(args.message, "utf8"))) });
+    await peer.send({ type: "SEND", value: [this.self, Buffer.from(args.message, "utf8")] });
     return { public: null, private: { args } };
   },
 

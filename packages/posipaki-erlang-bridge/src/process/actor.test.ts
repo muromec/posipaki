@@ -67,7 +67,7 @@ describe("a process on another node, as an actor", () => {
     const peer = await makeErlangRef({ node: REF, process: "relay" }).spawn(undefined);
     actors.push(peer);
 
-    await peer.send({ type: "ETF_RAW", body: atom("hi") });
+    await peer.send({ type: "SEND", value: Symbol.for("hi") });
     await wrote;
 
     expect(sent).toHaveLength(1);
@@ -80,7 +80,7 @@ describe("a process on another node, as an actor", () => {
     const peer = await makeErlangConnect().spawn({ node: REF, process: "watcher" });
     actors.push(peer);
 
-    await peer.send({ type: "ETF_RAW", body: binary(Buffer.from("ping", "utf8")) });
+    await peer.send({ type: "SEND", value: Buffer.from("ping", "utf8") });
     await wrote;
 
     expect(sent.map((one) => one.name)).toEqual(["watcher"]);
