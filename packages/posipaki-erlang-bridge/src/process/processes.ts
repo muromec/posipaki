@@ -76,26 +76,26 @@ export function forWire(term: VisibleTerm, pidOf: (process: AnyProcess) => PidTe
 /** What a pid means to the caller of a proxy. */
 export interface Readers {
   /** A pid of this runtime's own node: the process it names, or null when nobody holds that id. */
-  here(pid: PidTerm): AnyProcess | null;
+  local(pid: PidTerm): AnyProcess | null;
   /** A pid of the node the term came from: how to send back to it. */
-  there(pid: PidTerm): ErlangProcess;
+  remote(pid: PidTerm): ErlangProcess;
 }
 
 /** The same term with every pid replaced by the process it names, whichever side of the wire that is. */
-export function forHere(term: Term, readers: Readers): VisibleTerm {
+export function fromWire(term: Term, readers: Readers): VisibleTerm {
   switch (term.kind) {
     case "pid": {
-      const mine = readers.here(term);
-      return mine === null ? remoteTerm(readers.there(term)) : processTerm(mine);
+      const mine = readers.local(term);
+      return mine === null ? remoteTerm(readers.remote(term)) : processTerm(mine);
     }
     case "tuple":
-      return { kind: "tuple", items: term.items.map((item) => forHere(item, readers)) };
+      return { kind: "tuple", items: term.items.map((item) => fromWire(item, readers)) };
     case "list":
-      return { kind: "list", items: term.items.map((item) => forHere(item, readers)) };
+      return { kind: "list", items: term.items.map((item) => fromWire(item, readers)) };
     case "map":
       return {
         kind: "map",
-        pairs: term.pairs.map(([key, value]) => [forHere(key, readers), forHere(value, readers)]),
+        pairs: term.pairs.map(([key, value]) => [fromWire(key, readers), fromWire(value, readers)]),
       };
     case "atom":
     case "int":
@@ -197,9 +197,9 @@ export function processAt(pid: PidTerm, node: ErlangNode): ErlangProcess {
       await node.link(node.pidOf(process), pid);
     },
     async wait() {
-      return forHere(await (await watch()).ended, {
-        here: (found) => node.processOf(found),
-        there: (found) => processAt(found, node),
+      return fromWire(await (await watch()).ended, {
+        local: (found) => node.processOf(found),
+        remote: (found) => processAt(found, node),
       });
     },
   };

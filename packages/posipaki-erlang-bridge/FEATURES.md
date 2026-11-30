@@ -5,21 +5,23 @@ two kinds.
 
 ## Talking to an Erlang node
 
-- Send a term to a pid, and one to a registered name.
-- Watch a process, by pid or by the name its node holds it under; the watch answers with the reason it ended, or with
-  `noproc` for an address nobody serves, or `noconnection` when the node goes first.
-- End a process with `kill`, and link one to a process of this side so an end at either takes the other.
-- Ask a node to run a function, and hold a handle to the process it started: send to it, watch it, end it, wait for it.
-- Call a function there over `rex`, with a deadline, and read the value it answered.
+- Send a term to a pid, or to a registered name.
+- Watch a process, by pid or by the name its node holds it under.
+- Read the reason a watched process ended: `normal`, an error, `noproc` for an address nobody serves, `noconnection` when
+  the node goes first.
+- End a process with `kill`.
+- Link a process on another node to an actor of this package. An end at either takes the other.
+- Ask a node to run a function and hold a handle to the process it started: send to it, watch it, end it, wait for it.
+- Call a function on that node over `rex`, with a deadline, and read its value.
 
 ## Being a node others reach
 
-- Listen on a port, and register the node's own name with the mapper at its host.
+- Listen on a port and register the node's name with the mapper at its host.
 - Serve actors by pid and by registered name.
-- Answer watches on a pid or on a name, `noproc` included.
-- Answer links and exits: an exit ends a served process unless its reason is `normal`.
-- Start an exported definition for a peer, with the terms that request carried as the definition's args, and answer its
-  pid — or the word it was refused with.
+- Answer watches on a pid or on a name, including `noproc`.
+- Answer links and exits. An exit ends a served process unless its reason is `normal`.
+- Start an exported definition for another node, with the request's terms as its args.
+- Answer that start with the new pid, or with the word it was refused by.
 - Answer `rpc:call`: `rex` for an older node, `erpc:execute_call/4` for OTP 23 and later, from a table this node fills.
 
 ## Speaking the protocol
@@ -32,30 +34,28 @@ two kinds.
   three a monitor is made of, and a start with its answer.
 - Be a mapper for one host: take a registration, answer a lookup, and stop finding a name whose registration ended.
 
-## A process, as an actor here
+## A process of another node, as an actor
 
-- Stand for a process on another node: what the actor is given goes to it, and the actor ends when that process does,
+- Stand for a process on another node. What the actor is given goes to that process, and the actor ends when it does,
   with the same reason.
-- Hand a served process the term it was sent as a value — bytes, text, atoms, tuples — or the term itself when the
-  process asks for the raw form.
+- Hand a served process the term as a value, or the term itself when the process asks for the raw form.
 
-## Not there: gaps in the protocol
+## Gaps in the protocol
 
 - No atom cache and no fragments in the distribution header.
 - No bignums, funs, ports, or bitstrings other than binaries.
-- No encryption: the cookie authenticates the node, and the traffic is plain.
+- No encryption. The cookie authenticates the node; the traffic is plain.
 - A spawn reply carrying a pid is not read by OTP 27's own `erlang:spawn_request/4`. The `{reply, error_only}` and
   monitor path that `rpc:call` uses does work.
-- A process started here has no group leader: the pid a request names is kept and never written to.
-- Ticks are answered, not started.
+- A process started at this node has no group leader. The pid a request names is kept and never written to.
+- An empty packet is a tick, which keeps a connection alive. An incoming one is answered; this node sends none of its own.
 
-## Not there: decisions
+## Decisions
 
-- Links run between a peer and the processes this node serves, and nowhere else: two actors of this side cannot link to
-  each other, because the runtime has parent and child rather than peers.
+- A link runs between another node and a process this node serves. Two actors of this package cannot link to each other:
+  the runtime has parent and child, not two processes standing beside each other.
 - A watch answers `normal` for an end the process was asked for, and `{error, Message}` for one it died of. The stack is
   not carried.
-- A name means what this node registered under it, and nothing else. erts drops a message for a name nobody holds; this
-  side complains once, and carries on.
-- A node of this side runs no Erlang code: what a peer may start is what this node exported, and `spawn` there starts a
-  BEAM function.
+- A name means what this node registered under it. erts drops a message for a name nobody holds; this package complains
+  once and carries on.
+- A node of this package runs no Erlang code. What another node may start is what this node exported.

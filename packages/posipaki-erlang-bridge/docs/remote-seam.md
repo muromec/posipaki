@@ -38,7 +38,7 @@ value of the node that minted it. A name is an atom registered on that node.
 | `$stop`, `$pause`, `$resume`, `$release`, `$tune` | nothing | mailbox control is not an Erlang feature. `stop` is an exit signal; the rest are either dropped or emulated by the process itself |
 | `$r.call.<name> {seq, args}` | nothing | a call convention with a correlation id and a deadline. Erlang's own call is a convention too (`gen_server`), so ours has to be written down and lived with |
 | `$proto` | the handshake, and the flags | the *frame vocabulary's* version has no slot in the handshake, so it needs a first message |
-| `$bad` and `$error` | nothing: erts closes the connection on a packet it cannot read | per-frame resilience is lost; an adapter here must be stricter, not looser |
+| `$bad` and `$error` | nothing: erts closes the connection on a packet it cannot read | per-frame resilience is lost; an adapter must be stricter, not looser |
 | blobs and streams by reference | a stream actor, addressed by pid | a reference now crosses as the octets it arrived as, so naming an actor works; what is missing is the actor on the far side |
 
 ## What is missing, in the order it blocks
@@ -54,11 +54,11 @@ value of the node that minted it. A name is an atom registered on that node.
    this side answers the same request from a table its runtime fills, `node.exportSpawn("module:function/arity",
    definition)`, with the terms the request carried as the definition's args.
 3. **A call.** Reflection crosses as `$r.call.<name> {seq, args}` and is answered by seq. On this wire a call is a
-   message to a pid carrying a correlation id, and the answer is a message back — with a deadline, because a dead peer
+   message to a pid carrying a correlation id, and the answer is a message back — with a deadline, because a node that went
    otherwise waits forever. `waitResponse` is the same idea on this side, so the convention should be its shape.
-4. **Links, and cancelling a watch.** Watches work both ways, and a `Watch` can be cancelled. Links run between a peer and
+4. **Links, and cancelling a watch.** Watches work both ways, and a `Watch` can be cancelled. Links run between another node and
    the processes a node serves: `node.link` and `node.unlink`, an incoming exit ends one unless the reason is `normal`,
-   and an end here is sent down every link. Missing: a link between two actors of this side (the runtime has parent and
+   and an end at this node is sent down every link. Missing: a link between two actors of this package (the runtime has parent and
    child, not peers), and a rule for who restarts what.
 5. **The control frames.** Decide per frame: `stop` becomes an exit signal; `pause`/`resume` have no mailbox to act on;
    `tune` has no equivalent (the seam can ask for less *about* a process, the distribution wire always says everything
@@ -72,7 +72,7 @@ value of the node that minted it. A name is an atom registered on that node.
   now, and the seam has nothing like it — a reference survives a restart and resolves to the new process.
 - **One connection per node pair**, so two proxies to the same node share a channel and its ordering, and neither can
   starve the other by opening more.
-- **A standard handshake**: the cookie, and a version negotiation that a peer from another language already implements.
+- **A standard handshake**: the cookie, and a version negotiation that an implementation in another language already has.
 
 ## The next slice
 

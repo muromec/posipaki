@@ -41,7 +41,7 @@ import { DEFAULT_TIMEOUT_MS, type Peer } from "../connection/handshake.ts";
 import { listen, type Listener } from "../connection/listen.ts";
 import type { WireMessage } from "../connection/messages.ts";
 import {
-  forHere,
+  fromWire,
   forWire,
   processAt,
   senderPidOf,
@@ -210,20 +210,20 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   /** How to stop reading each connection's frames. */
   const reading = new Map<Channel<WireMessage>, () => void>();
   /** The node at the other end of each connection, by the connection: what a term's sender is when the term names none. */
-  const peers = new Map<Channel<WireMessage>, string>();
+  const nodeOf = new Map<Channel<WireMessage>, string>();
 
-  /** The peers each of this node's processes is linked to, by the process's own id. */
+  /** The nodes each of this node's processes is linked to, by the process's own id. */
   const linked = new Map<symbol, Set<PidTerm>>();
-  /** Records a link a peer made to a process here, or one this side made to a peer.'s. */
-  const linkTo = (process: AnyProcess, peer: PidTerm): void => {
+  /** Records a link another node made to a process at this one, or one this node made to a process there. */
+  const linkTo = (process: AnyProcess, remote: PidTerm): void => {
     const known = linked.get(process.id) ?? new Set<PidTerm>();
-    known.add(peer);
+    known.add(remote);
     linked.set(process.id, known);
   };
 
   /** Forgets one link. Both ends are told when one of them ends, so a link ends once. */
-  const unlinkFrom = (process: AnyProcess, peer: PidTerm): void => {
-    linked.get(process.id)?.delete(peer);
+  const unlinkFrom = (process: AnyProcess, remote: PidTerm): void => {
+    linked.get(process.id)?.delete(remote);
   };
 
   /** Sends a control message about a process of this node to the peer that holds `pid`. */
@@ -360,9 +360,9 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       console.error(`erlang-node: ${self} was addressed ${described(control)}, which serves nobody here`);
       return;
     }
-    const term: VisibleTerm = forHere(said.payload ?? atom(""), {
-      here: (pid) => servedBy(pid),
-      there: (pid) => processAt(pid, made),
+    const term: VisibleTerm = fromWire(said.payload ?? atom(""), {
+      local: (pid) => servedBy(pid),
+      remote: (pid) => processAt(pid, made),
     });
     // `raw: true` is handed the term; everyone else the value it is, with the term beside it for what a value cannot
     // say — a ref, a list where an array would be a tuple.
@@ -370,7 +370,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       ? ({ type: "ETF_RAW", body: term } satisfies EtfTerm)
       : ({ type: "ETF", value: toValue(term), raw: term } satisfies EtfValue);
     // Which node it came from: the one sender fact both kinds of send have between them.
-    const from = peers.get(messages);
+    const from = nodeOf.get(messages);
     void process.send(asked, from === undefined ? undefined : { fromName: from, fromId: Symbol.for(from) });
   };
 
@@ -379,7 +379,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     reading.set(messages, messages.onFrame(deliveredOn(messages)));
     messages.onClose(() => {
       reading.delete(messages);
-      peers.delete(messages);
+      nodeOf.delete(messages);
       // Nothing is owed to a watcher that is no longer there: a watch goes with the wire it came in on.
       for (const [key, watch] of watches) {
         if (watch.messages === messages) watches.delete(key);
@@ -484,7 +484,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     // What the request carried is what the definition is given: a pid of this node as the process it serves, a pid of
     // another node as a handle to send to.
     const args = (payload?.kind === "list" ? payload.items : []).map((arg) =>
-      forHere(arg, { here: (pid) => servedBy(pid), there: (pid) => processAt(pid, made) }),
+      fromWire(arg, { local: (pid) => servedBy(pid), remote: (pid) => processAt(pid, made) }),
     );
     let started: AnyProcess;
     try {
@@ -576,7 +576,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       });
       // A connection this side opened is read as this node too: a peer answers on it, not on a second one.
       attach(opened.messages);
-      peers.set(opened.messages, opened.peer.name);
+      nodeOf.set(opened.messages, opened.peer.name);
       dialled.add(opened.messages);
       return opened;
     })();
@@ -738,9 +738,9 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       const replied =
         said.kind === "tuple" && said.items.length === 2 && said.items[0]?.kind === "atom" && said.items[0].name === "rex";
       if (!replied) throw new Error(`${ref.node}@${ref.host} answered ${render(said)}, and an RPC answers {rex, Reply}`);
-      return forHere(said.items[1] ?? atom(""), {
-        here: (pid) => servedBy(pid),
-        there: (pid) => processAt(pid, made),
+      return fromWire(said.items[1] ?? atom(""), {
+        local: (pid) => servedBy(pid),
+        remote: (pid) => processAt(pid, made),
       });
     } finally {
       asking.delete(asked.id);
@@ -888,7 +888,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
         // A connection that arrived is how a pid on that node is answered: this side sends over this one rather than
         // opening a second, and this node reads what comes back.
         adopt(peer, messages);
-        peers.set(messages, peer.name);
+        nodeOf.set(messages, peer.name);
         attach(messages);
       },
       onRefused(error) {

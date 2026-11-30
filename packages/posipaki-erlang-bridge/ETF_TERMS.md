@@ -50,7 +50,7 @@ never see it. `isRawEtf(value)` answers whether one is marked.
 ## A term inside a value
 
 ```ts
-await there.send([Symbol.for("hello"), this.self, tuple(atom("tags"), integer(1))]);
+await remote.send([Symbol.for("hello"), this.self, tuple(atom("tags"), integer(1))]);
 ```
 
 The array is a tuple, `Symbol.for("hello")` an atom, `this.self` a pid, and the third element goes out as the tuple it

@@ -75,7 +75,7 @@ export {
 } from "./node/cluster.ts";
 
 export {
-  forHere,
+  fromWire,
   forWire,
   processTerm,
   remoteTerm,

@@ -30,13 +30,14 @@
 
 - `cluster.ts` — where nodes are found, and the grammar of a node's name: `makeCluster` installs one under its name,
   `clusterNamed` answers the one a node is bound to, and a `NodeRef` is a node in a cluster, its name and host.
-- `node.ts` — this side as a node, both directions: the listener, the registration, the tables that route what a peer
-  sends, and the connections, pids, watches, starts and RPCs this side makes to another node.
+- `node.ts` — this node, both directions: the listener, the registration, the tables that route what another node
+  sends, and the connections, pids, watches, starts and RPCs a node of this package makes to another node.
 
-## `process/` — a process on the other side, as a value and as an actor here
+## `process/` — a process on another node, as a value and as an actor
 
 - `processes.ts` — processes in a term: what a caller writes, and what it is handed back.
-- `actor.ts` — a process on another node as an actor here: one body, three makers for where the address comes from.
+- `actor.ts` — a process on another node, stood for by an actor of this package: one body, three makers for where the
+  address comes from.
 
 ## `demo/`
 

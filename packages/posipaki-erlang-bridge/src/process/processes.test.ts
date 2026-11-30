@@ -9,7 +9,7 @@ import { defineActor, defineMessages, type AnyProcess } from "posipaki";
 import { makeCluster, nodeRef } from "../node/cluster.ts";
 import { startNode, type ErlangNode } from "../node/node.ts";
 import {
-  forHere,
+  fromWire,
   forWire,
   processAt,
   processNamed,
@@ -72,20 +72,20 @@ describe("forWire", () => {
   });
 });
 
-describe("forHere", () => {
+describe("fromWire", () => {
   const readers = {
-    here: (address: PidTerm): AnyProcess | null => (address.node === OURS_PID.node ? CLI : null),
-    there: peer,
+    local: (address: PidTerm): AnyProcess | null => (address.node === OURS_PID.node ? CLI : null),
+    remote: peer,
   };
 
   it("reads our own pid back as the process it names", () => {
-    expect(forHere(tuple(OURS_PID, binary(Buffer.from("hi"))), readers)).toEqual(
+    expect(fromWire(tuple(OURS_PID, binary(Buffer.from("hi"))), readers)).toEqual(
       tuple(processTerm(CLI), binary(Buffer.from("hi"))),
     );
   });
 
   it("reads the node's pid as a remote process, which is how a caller gets one", () => {
-    const read = forHere(tuple(atom("hi"), PEER_PID), readers);
+    const read = fromWire(tuple(atom("hi"), PEER_PID), readers);
     expect(read.kind).toBe("tuple");
     if (read.kind !== "tuple") return;
     expect(read.items[1]?.kind).toBe("remote");

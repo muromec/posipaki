@@ -1,31 +1,31 @@
 # posipaki-erlang-bridge
 
 Talk to an Erlang node over its own distribution protocol: find it with epmd, prove the cookie, and exchange BEAM terms
-— as a client that sends one message, as an actor that stands for a process over there, or as a node that answers.
+— as a client that sends one message, as an actor that stands for a process on another node, or as a node that answers.
 
 The medium is a posipaki port channel (`socketChannel` from `posipaki/port/node`). Everything the protocol needs above it
-is written here.
+is written in this package.
 
 ## What you can do
 
 - Send a term to a pid or a registered name on another node, and read the answer.
 - Serve an actor as a process that node can address, by name and by pid.
-- Watch, link, kill and start processes over there, and be watched and linked by it.
+- Watch, link, kill and start processes on another node, and be watched and linked by it.
 - Run a node of this side: a listener, a mapper when none answers, and a name other nodes can look up.
-- Let a peer start a process here: an exported definition, started by `{Module, Function, Args}`.
+- Let another node start a process at this one: an exported definition, started by `{Module, Function, Args}`.
 - Answer `rpc:call` from a stock node — `erlang:node/0`, `whereis/1`, `processes/0`, and whatever else the table holds.
 
-## A term there, and the answer back
+## A term to another node, and the answer back
 
 ```ts
 const node = await startNode({ self: "probe@10.0.0.2", cookie, register: false });
-const peer = await makeErlangRef({ node: nodeRef("robot", "10.0.0.3"), process: "hello_echo" }).spawn(undefined);
-await peer.send({ type: "SEND", value: [Symbol.for("hello"), aProcess, "hi"] });
+const remote = await makeErlangRef({ node: nodeRef("robot", "10.0.0.3"), process: "hello_echo" }).spawn(undefined);
+await remote.send({ type: "SEND", value: [Symbol.for("hello"), aProcess, "hi"] });
 ```
 
 `makeErlangRef` is the actor that stands for that process: a `SEND` writes the value it carries to it, and the actor ends
 when that process does. `makeErlangConnect` takes the address from the fork's args instead, and `makeErlangFactory` starts
-a function over there.
+a function on another node.
 
 ## Serving a process
 
@@ -44,7 +44,7 @@ atom a `Symbol.for(...)`, a tuple an array. `{ type: "ETF", value, raw }` carrie
 `registerProcess(..., { raw: true })` skips the conversion for a process that wants terms. Outward:
 `send(value)` converts, `sendRaw(term)` does not.
 
-## A process a peer may start, and the calls it can make
+## A process another node may start, and the calls it serves
 
 ```ts
 node.exportSpawn("greeter:start/1", Greeter);     // {greeter, start, [Term]} starts it, with the terms as its args

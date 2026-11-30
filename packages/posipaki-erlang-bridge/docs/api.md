@@ -60,7 +60,7 @@ same body, and the difference is only where the address comes from.
 | `makeErlangConnect()` | the fork's args, `{node, process}` |
 | `makeErlangFactory({node, module, fname})` | `node.spawn` starts `module:fname`, and the fork's args are that function's parameters |
 
-`fname` states the arity, `there-spawner/1`, and a parameter count that disagrees with it is refused before the node is
+`fname` states the arity, `sleep/1`, and a parameter count that disagrees with it is refused before the node is
 asked. A local process may be one of the parameters: it crosses as its pid, which is how a started process is given
 somewhere to answer.
 
@@ -70,8 +70,8 @@ answer goes, so the layer composing the value puts `this.self` inside it and the
 process.
 
 ```
-const peer = await this.fork(makeErlangRef({ node: where, process: "watcher" }));
-await peer.send({ type: "SEND", value: [this.self, "hi"] });
+const remote = await this.fork(makeErlangRef({ node: where, process: "watcher" }));
+await remote.send({ type: "SEND", value: [this.self, "hi"] });
 ```
 
 Two handles, split where the protocol does:
@@ -102,7 +102,7 @@ const pid = await node.rpc(ref, { module: "erlang", function: "whereis", args: [
 
 - A name-addressed send says who sends it, and the caller passes the process at that call. A ref minted once and used by
   two actors therefore sends as whoever is asking at the time; whether a ref should instead carry its owner is open.
-- A term a peer sends that this side cannot read — a bignum, so far — is complained about and dropped rather than
+- A term another node sends that this package cannot read — a bignum, so far — is complained about and dropped rather than
   flattened or refused at the connection.
 - An actor stands for a far process and writes to it; what the far side answers is addressed by the term, not by the actor.
   Whether the actor should also own arrivals is open: with one message type both ways, a term to write and a term that
