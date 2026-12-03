@@ -128,7 +128,7 @@ async function reasonFor(
 /**
  * The export `erpc:execute_call/4`: it runs the call the row names, and ends with the reason the caller reads.
  *
- * The node and the table are this definition's own because they are the runtime it serves; what the peer sends is what
+ * The node and the table are this definition's own because they are the runtime it serves; what the node sends is what
  * `setup` is given, as for every export.
  */
 function erpcDefinition(node: ErlangNode, table: RpcTable) {
@@ -147,7 +147,7 @@ function erpcDefinition(node: ErlangNode, table: RpcTable) {
     },
     handlers: {
       async ETF_RAW(_asked: EtfTerm) {
-        // Started for one call: what a peer says to it afterwards is not this process's to answer.
+        // Started for one call: what another node says to it afterwards is not this process's to answer.
       },
     },
   });

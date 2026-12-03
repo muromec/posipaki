@@ -161,7 +161,7 @@ export function encode(message: WireMessage): Uint8Array {
  *
  * A frame this side cannot read is not the process's death: it is complained about, loudly, and the connection
  * carries on. The alternative — throwing out of the frame callback — lands in the socket's own read loop, where an
- * uncaught exception takes down a process that has nothing to do with the peer that sent it.
+ * uncaught exception takes down a process that has nothing to do with the node that sent it.
  */
 export function withMeaning<C = string>(
   frames: Channel<Uint8Array, C>,

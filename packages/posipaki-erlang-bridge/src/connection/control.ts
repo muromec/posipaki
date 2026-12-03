@@ -27,13 +27,13 @@ export type Control =
   | { readonly kind: "send"; readonly to: Term }
   /** `{DOP_REG_SEND, From, '', ToName}`: a message for whatever is registered under a name. */
   | { readonly kind: "regSend"; readonly from: Term; readonly to: string }
-  /** `{DOP_LINK, FromPid, ToPid}`: a peer linked itself to one of this node's processes. */
+  /** `{DOP_LINK, FromPid, ToPid}`: another node linked itself to one of this node's processes. */
   | { readonly kind: "link"; readonly from: Term; readonly to: Term }
   /** `{DOP_UNLINK, FromPid, ToPid}`: the same two fields, and the link is over. */
   | { readonly kind: "unlink"; readonly from: Term; readonly to: Term }
   /** `{DOP_EXIT, From, To, Reason}`: a linked process ended, or `exit/2` was called on this one. */
   | { readonly kind: "exit"; readonly from: Term; readonly to: Term; readonly reason: Term }
-  /** `{DOP_MONITOR_P, FromPid, ToProc, Ref}`: a peer watching one of this node's processes. `to` is a pid or a name. */
+  /** `{DOP_MONITOR_P, FromPid, ToProc, Ref}`: another node watching one of this node's processes. `to` is a pid or a name. */
   | { readonly kind: "monitor"; readonly from: Term; readonly to: Term; readonly ref: Term }
   /** `{DOP_DEMONITOR_P, FromPid, ToProc, Ref}`: the same three fields, so the watch is cancelled by its ref. */
   | { readonly kind: "demonitor"; readonly from: Term; readonly to: Term; readonly ref: Term }

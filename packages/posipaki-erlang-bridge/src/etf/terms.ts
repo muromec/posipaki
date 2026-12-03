@@ -5,7 +5,7 @@
 // client has to understand — integers, atoms, binaries, tuples, lists, maps, pids and references — written by
 // hand here and read back by `TermReader`.
 //
-// A tag this file does not know is refused where it is read: an unused byte is a fault in this file or a peer
+// A tag this file does not know is refused where it is read: an unused byte is a fault in this file or a node
 // speaking something else, and both are worth a sentence that names the byte.
 
 /**
@@ -80,7 +80,7 @@ export function pid(node: string, id: number, serial: number, creation: number):
 /**
  * A reference as a node mints one: `NEWER_REFERENCE_EXT`, with the words left uninterpreted.
  *
- * This side sets no watches of its own, so nothing here mints one in anger; a peer of its tests needs the octets a node
+ * This side sets no watches of its own, so nothing here mints one in anger; a test of it needs the octets a node
  * would write, and this is those.
  */
 export function reference(
@@ -341,7 +341,7 @@ export function write(term: Term): Buffer {
     case "pid":
       return pidBytes(term.node, term.id, term.serial, term.creation);
     case "ref":
-      // Echoed, never minted: the octets it arrived as are what goes back, so the peer reads its own id.
+      // Echoed, never minted: the octets it arrived as are what goes back, so the node reads its own id.
       return term.bytes;
   }
 }

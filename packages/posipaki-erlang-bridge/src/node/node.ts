@@ -1,8 +1,8 @@
-// ── a node: what this side serves, and the nodes it connects to ─────────────
+// ── a node: what it serves, and the nodes it connects to ────────────────────
 //
-// One module, both directions. A peer connects to the processes served here: a listener, the registration that makes it
-// findable in a mapper, and a table from a name and a pid to a process. This side connects to a peer: a connection per
-// node, the pids it answers at, the watches it sets and the starts it asks for.
+// One module, both directions. Another node connects to the processes served at this node: a listener, the registration
+// that makes it findable in a mapper, and a table from a name and a pid to a process. This node connects to another: a
+// connection per node, the pids it answers at, the watches it sets and the starts it asks for.
 //
 // It is not a process. Nothing waits in a mailbox for a frame — a connection is read where its frames arrive — and a
 // served process is an ordinary actor: it hears one term as an in-message, `{from, body}`, and answers with one
@@ -74,13 +74,13 @@ export interface EtfValue {
   raw: VisibleTerm;
 }
 
-/** A watch a peer set on a process of this node, until the process ends or the peer cancels it. */
+/** A watch another node set on a process of this node, until the process ends or the node cancels it. */
 interface PeerWatch {
-  /** The address the peer used: a pid, or a name. The answer carries this, not the pid it resolved to. */
+  /** The address the node used: a pid, or a name. The answer carries this, not the pid it resolved to. */
   readonly asked: Term;
   /** The pid that asked, which is where the answer goes. */
   readonly watcher: Term;
-  /** The reference the peer minted for this watch, echoed back unchanged. */
+  /** The reference the node minted for this watch, echoed back unchanged. */
   readonly ref: Term;
   readonly process: AnyProcess;
   /** The connection the watch came in on: the answer goes back the way it was asked for. */
@@ -96,7 +96,7 @@ export interface NodeOptions {
   /**
    * The cluster this node is bound to, by name. Default `default`, which needs nothing configured.
    *
-   * A cluster is a way of finding nodes — where a peer is looked up, what is done about the mapper on this host — and
+   * A cluster is a way of finding nodes — where another node is looked up, what is done about the mapper on this host — and
    * `makeCluster` installs one under its name for the nodes bound to it.
    */
   readonly clusterName?: string;
@@ -133,7 +133,7 @@ function drawCreation(): number {
   return Math.floor(Math.random() * 0x1_0000_0000);
 }
 
-/** An actor definition a peer may start here: what it is given is the terms the spawn request carried. */
+/** An actor definition another node may start here: what it is given is the terms the spawn request carried. */
 export interface SpawnExport {
   spawn(args: readonly VisibleTerm[]): Promise<AnyProcess>;
 }
@@ -145,13 +145,13 @@ export interface ErlangNode {
   readonly creation: number;
   /** Links a process this node serves to one on another node: whichever ends first takes the other with it. */
   link(from: PidTerm, to: PidTerm): Promise<void>;
-  /** Ends a link this side set. The peer is told, and neither end is owed anything after it. */
+  /** Ends a link this side set. The node is told, and neither end is owed anything after it. */
   unlink(from: PidTerm, to: PidTerm): Promise<void>;
   readonly port: number;
   /** Registers a process under a name: what another node addresses it by. A name already held is refused. */
   registerProcess(name: string, process: AnyProcess, options?: { raw?: boolean }): void;
   /**
-   * Exports an actor definition under `module:function/arity`, for a peer that asks this node to start it.
+   * Exports an actor definition under `module:function/arity`, for another node that asks this node to start it.
    *
    * What the request carried is what the definition is given: the terms, in order, as its args.
    */
@@ -226,7 +226,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     linked.get(process.id)?.delete(remote);
   };
 
-  /** Sends a control message about a process of this node to the peer that holds `pid`. */
+  /** Sends a control message about a process of this node to the node that holds `pid`. */
   const controlTo = async (pid: PidTerm, said: Control): Promise<void> => {
     const messages = await channel(refOf(pid, cluster.name));
     await messages.send({ kind: "message", control: said, payload: null });
@@ -235,7 +235,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   /** The pid this node answers at for a process it serves. */
   const pidFor = (process: AnyProcess): PidTerm => pidOf(process);
 
-  /** Watches a peer set, by the octets of the ref it minted: one table, walked when a process ends. */
+  /** Watches another node set, by the octets of the ref it minted: one table, walked when a process ends. */
   const watches = new Map<string, PeerWatch>();
   /** The answers on their way out: `close` lets them finish before the connections they go over are let go. */
   const sending = new Set<Promise<void>>();
@@ -247,7 +247,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     return holder === null ? null : (byId.get(holder.id) ?? null);
   };
 
-  /** One answer to a watch, addressed as the peer asked it: what it watched, the pid that asked, and the ref. */
+  /** One answer to a watch, addressed as the node asked it: what it watched, the pid that asked, and the ref. */
   const answerWatch = (messages: Channel<WireMessage>, asked: Term, watcher: Term, ref: Term, reason: Term): void => {
     const sent = messages
       .send({
@@ -256,7 +256,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
         payload: null,
       })
       .catch((error: unknown) => {
-        // The wire went first: the peer is not there to be told, and a second complaint about it is noise.
+        // The wire went first: the node is not there to be told, and a second complaint about it is noise.
         console.error(
           `erlang-node: ${self} could not say why a process ended: ${
             error instanceof Error ? error.message : String(error)
@@ -267,7 +267,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     void sent.finally(() => sending.delete(sent));
   };
 
-  /** Records a watch a peer set, or answers `noproc` when the address names nobody here. */
+  /** Records a watch another node set, or answers `noproc` when the address names nobody here. */
   const startWatch = (messages: Channel<WireMessage>, from: Term, to: Term, ref: Term): void => {
     if (ref.kind !== "ref" || from.kind !== "pid") {
       console.error(`erlang-node: ${self} was asked to watch without a ref to answer by: ${render(ref)}`);
@@ -282,12 +282,12 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     watches.set(ref.bytes.toString("hex"), { asked: to, watcher: from, ref, process, messages });
   };
 
-  /** Forgets a watch the peer cancelled. Its ref is the whole of the key, so nothing else has to be named. */
+  /** Forgets a watch the node cancelled. Its ref is the whole of the key, so nothing else has to be named. */
   const stopWatch = (ref: Term): void => {
     if (ref.kind === "ref") watches.delete(ref.bytes.toString("hex"));
   };
 
-  /** Tells every peer watching `process`, in the words the wire uses for it, that the process is over. */
+  /** Tells every node watching `process`, in the words the wire uses for it, that the process is over. */
   const answerEnded = (process: AnyProcess, reason: Term): void => {
     for (const [key, watch] of watches) {
       if (watch.process !== process) continue;
@@ -304,7 +304,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     linked.delete(process.id);
   };
 
-  /** What a peer says, read on the connection it said it on: a message goes to the process it names, a watch is kept. */
+  /** What another node says, read on the connection it said it on: a message goes to the process it names, a watch is kept. */
   const deliveredOn = (messages: Channel<WireMessage>) => (said: WireMessage): void => {
     if (said.kind !== "message") return;
     const control = said.control;
@@ -338,7 +338,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       return;
     }
     if (control.kind === "spawn") {
-      // A start a peer asked for: the definition is this node's to find, and the answer is a pid it serves or the word.
+      // A start another node asked for: the definition is this node's to find, and the answer is a pid it serves or the word.
       void answerStart(messages, control, said.payload).catch((failure: unknown) => {
         console.error(`erlang-node: ${self} could not answer a start: ${failure instanceof Error ? failure.message : String(failure)}`);
       });
@@ -402,7 +402,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     byId.set(process.id, process);
     // A process ends twice: the tables let go of it, and the promise says why. A crash leaves its error on that promise
     // and nowhere else, so the watch is answered from there — after the name is gone, which the answer does not need: it
-    // carries the address the peer asked with.
+    // carries the address the node asked with.
     void process.wait().then(
       () => {
         forget(process);
@@ -425,7 +425,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     pidOf(process);
   };
 
-  /** The actor definitions a peer may ask this node to start, by `module:function/arity`. */
+  /** The actor definitions another node may ask this node to start, by `module:function/arity`. */
   const factories = new Map<string, { definition: SpawnExport; raw: boolean }>();
   /** The processes handed the term itself: everyone else is handed the value and the raw term beside it. */
   const rawOnly = new Set<symbol>();
@@ -450,7 +450,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     return process === undefined ? null : pidOf(process);
   };
 
-  /** Starts what a peer asked for: the pid it got, or the word it was refused with, as the request asked to be told. */
+  /** Starts what another node asked for: the pid it got, or the word it was refused with, as the request asked to be told. */
   const answerStart = async (
     messages: Channel<WireMessage>,
     asked: Extract<Control, { kind: "spawn" }>,
@@ -512,7 +512,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   // ── connecting to another node ────────────────────────────────────────────
   //
   // A node of another runtime is named, never held: a reference turns into a connection the first time it is used, and
-  // what this side remembers about a peer is that table and nothing else.
+  // what this side remembers about another node is that table and nothing else.
 
   /** What asks a node where it listens: the cluster's own answer, or the mapper at its host. */
   const locate =
@@ -574,7 +574,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
         settleOver(opened.messages, atom("noconnection"));
         startFailed(opened.messages, new Error("the connection went before the node answered"));
       });
-      // A connection this side opened is read as this node too: a peer answers on it, not on a second one.
+      // A connection this side opened is read as this node too: another node answers on it, not on a second one.
       attach(opened.messages);
       nodeOf.set(opened.messages, opened.peer.name);
       dialled.add(opened.messages);
@@ -619,7 +619,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   };
 
   /**
-   * The pid this node answers at for a process: minted once, and the address a peer that holds it sends to.
+   * The pid this node answers at for a process: minted once, and the address another node that holds it sends to.
    *
    * Minting is the whole of it: a pid this node wrote for a process nothing can route a term to would promise more than
    * it keeps, so the same call is the one that serves the process.
@@ -642,7 +642,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   /** The answers awaited from a node's RPC server, by the pid minted for the question and the connection it went over. */
   const asking = new Map<number, { settle: (answer: Term | null) => void; messages: Channel<WireMessage> }>();
 
-  /** Settles every watch that went over a connection: a peer that is gone answers nothing. */
+  /** Settles every watch that went over a connection: another node that is gone answers nothing. */
   const settleOver = (messages: Channel<WireMessage>, reason: Term): void => {
     for (const [key, held] of watching) {
       if (held.messages !== messages) continue;
@@ -678,7 +678,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     return {
       ended,
       cancel: () => {
-        // A watch already answered is gone from the table, and the peer is not owed a second word about it.
+        // A watch already answered is gone from the table, and the node is not owed a second word about it.
         if (!watching.delete(key)) return;
         void where.messages
           .send({ kind: "message", control: { kind: "demonitor", from: watcher, to, ref: minted }, payload: null })
@@ -687,7 +687,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     };
   };
 
-  /** Settles the watch a ref names: what a peer answered on the connection the watch went over. */
+  /** Settles the watch a ref names: what another node answered on the connection the watch went over. */
   const answered = (ref: Term, reason: Term): void => {
     if (ref.kind !== "ref") return;
     const key = ref.bytes.toString("hex");
@@ -848,14 +848,14 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   };
 
 
-  /** Says a connection a peer opened is how a pid on that node is answered, so this side sends over it, not a second. */
+  /** Says a connection another node opened is how a pid on that node is answered, so this side sends over it, not a second. */
   const adopt = (peer: Peer, messages: Channel<WireMessage>): void => {
     const ref = refOf({ kind: "pid", node: peer.name, id: 0, serial: 0, creation: peer.creation }, cluster.name);
     connections.set(nodeName(ref), Promise.resolve({ messages, peer }));
     connections.set(peer.name, Promise.resolve({ messages, peer }));
     // A watch this side sets is answered on whichever wire it went over, an arrived connection included.
     messages.onFrame(readsAnswers);
-    // A connection a peer opened is the way to it until it ends: after that a pid on that node opens a new one.
+    // A connection another node opened is the way to it until it ends: after that a pid on that node opens a new one.
     messages.onClose(() => {
       connections.delete(nodeName(ref));
       connections.delete(peer.name);
@@ -941,10 +941,10 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       byName.clear();
       byId.clear();
       watches.clear();
-      // The answers already queued go out before the wire they go over: a peer that watched a process reads why it
+      // The answers already queued go out before the wire they go over: another node that watched a process reads why it
       // ended, and `noconnection` is a different fact.
       await Promise.allSettled(sending);
-      // And then the connections, this side's and the ones a peer opened: they end with the node.
+      // And then the connections, this side's and the ones another node opened: they end with the node.
       await closeConnections();
       await listener.close();
     },
@@ -981,9 +981,9 @@ function isTerm(value: unknown): value is Term {
 }
 
 /**
- * The failure a process died of, as a peer reads it: `{error, Message}`.
+ * The failure a process died of, as another node reads it: `{error, Message}`.
  *
- * A term of its own, so a peer can match it. The stack is not carried: what a peer acts on is that this was a failure,
+ * A term of its own, so another node can match it. The stack is not carried: what another node acts on is that this was a failure,
  * and a sentence is what this side has.
  */
 function failureTerm(failure: unknown): Term {

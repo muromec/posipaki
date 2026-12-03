@@ -1,7 +1,7 @@
 // ── a cluster: where nodes are found, and the grammar of a name ─────────────
 //
 // A node of another runtime is *named*, never held: `NodeRef` is a cluster and a node in it, so what a reference is and
-// how a joined name is spelled live here. What the cluster decides for every node started in it is where a peer is
+// how a joined name is spelled live here. What the cluster decides for every node started in it is where a node is
 // looked up, and what is done about the mapper on this host.
 //
 // What a node *is* — its name, cookie, incarnation, flags, whether it registers — belongs to the node: `startNode` in
@@ -68,9 +68,9 @@ export interface ProcessHandle {
 
 /** A watch this side set: what settles with the reason, and how to stop waiting for it. */
 export interface Watch {
-  /** Settles with the reason the process ended. It never rejects: a peer that goes answers `noconnection`. */
+  /** Settles with the reason the process ended. It never rejects: a node that goes answers `noconnection`. */
   readonly ended: Promise<Term>;
-  /** Stops waiting. The peer is told, and `ended` stays pending. */
+  /** Stops waiting. The node is told, and `ended` stays pending. */
   cancel(): void;
 }
 

@@ -84,7 +84,7 @@ export async function listen(options: ListenOptions, handlers: ListenerHandlers)
     port,
     close: async () => {
       // `end` rather than `destroy`: a frame written a moment before the close still has to arrive, and a
-      // destroyed socket drops what is in flight. A peer that does not take the last bytes is let go after a grace.
+      // destroyed socket drops what is in flight. A node that does not take the last bytes is let go after a grace.
       for (const socket of sockets) {
         socket.end();
         setTimeout(() => socket.destroy(), CLOSE_GRACE_MS).unref();

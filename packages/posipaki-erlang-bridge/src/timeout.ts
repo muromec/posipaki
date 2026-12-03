@@ -1,6 +1,6 @@
 // ── waiting, but not forever ────────────────────────────────────────────────
 //
-// A protocol step waits for the peer; a peer that says nothing is a step that has to end. The promise is the
+// A protocol step waits for the node; a node that says nothing is a step that has to end. The promise is the
 // wait, `ms` is the bound, and `reason` is the sentence a caller reads when it runs out.
 
 /** Resolves with the work, or rejects after `ms` with `reason`. */

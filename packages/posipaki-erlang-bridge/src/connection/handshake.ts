@@ -32,7 +32,7 @@ export interface HandshakeOptions {
   readonly timeoutMs: number;
 }
 
-/** What the node on the other end calls itself, and the incarnation it said this is. */
+/** What the node on the other end calls itself, and the incarnation it said this is. A peer, in Erlang's terms. */
 export interface Peer {
   readonly name: string;
   /** The incarnation: a pid minted by another one of these is a pid for a node that is not here any more. */

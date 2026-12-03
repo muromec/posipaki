@@ -1,6 +1,6 @@
-// ── what a peer may start, and what it may call ─────────────────────────────
+// ── what another node may start, and what it may call ─────────────────────────────
 // Two nodes of this side, a socket between them and nothing stubbed: one exports a factory and runs `rex`, the other
-// asks. What the test measures is the round trip a peer gets — a pid for the process it started, and the answer to a
+// asks. What the test measures is the round trip another node gets — a pid for the process it started, and the answer to a
 // call in the shape `rpc:call` reads.
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -21,7 +21,7 @@ afterEach(async () => {
   for (const stop of running.splice(0).reverse()) await stop().catch(() => undefined);
 });
 
-/** A node of this side that answers a greeting to the pid its args carry: what a peer asks this node to start. */
+/** A node of this side that answers a greeting to the pid its args carry: what another node asks this node to start. */
 const Greeter = defineActor({
   name: "greeter",
   inMessages: defineMessages<EtfTerm>(),
@@ -38,7 +38,7 @@ const Greeter = defineActor({
   },
 });
 
-/** Records what a peer sent it, so the caller can look at the term. */
+/** Records what another node sent it, so the caller can look at the term. */
 const Listener = defineActor({
   name: "listener",
   inMessages: defineMessages<EtfValue>(),

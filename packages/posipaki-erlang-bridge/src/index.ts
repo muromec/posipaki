@@ -5,7 +5,7 @@
 // `control` names the control message a distribution message carries, `messages` says what a frame is, `handshake`
 // proves the cookie from either side, `epmd` is the port mapper at both ends, `connection` and `listen` are the two roles
 // of a connection, `cluster` is the configuration a node runs from and the grammar of a node's name, and `node` is this
-// side as a node: a listener, a registration, the processes it serves and the peers it connects to.
+// side as a node: a listener, a registration, the processes it serves and the nodes it connects to.
 //
 // `process/actor` stands for a process on another node, and a served process is handed a term as `ETF_RAW` and answers
 // with one.

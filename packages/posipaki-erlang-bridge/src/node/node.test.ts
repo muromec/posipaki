@@ -1,6 +1,6 @@
 // ── a node, from this side ──────────────────────────────────────────────────
 //
-// A node on a real socket and a peer on the other end of it: the handshake, the frames, the control message, and one
+// A node on a real socket and another node on the other end of it: the handshake, the frames, the control message, and one
 // process served under a name and under the pid this node minted for it. Nothing here is a double but the process.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +27,7 @@ const heard: EtfTerm[] = [];
 const heardFrom: Array<SenderInfo | undefined> = [];
 const heardArrived = arriving(heard);
 
-/** The process a term names, if it names one: `{Pid, …}` is how a peer says who to answer. */
+/** The process a term names, if it names one: `{Pid, …}` is how another node says who to answer. */
 function namedIn(body: VisibleTerm): ErlangProcess | undefined {
   if (body.kind !== "tuple") return undefined;
   const first = body.items[0];
@@ -52,7 +52,7 @@ const Answerer = defineActor({
   },
 });
 
-/** Throws on every term it is given: what a peer sees when a served process dies of an error. */
+/** Throws on every term it is given: what another node sees when a served process dies of an error. */
 const Crasher = defineActor({
   name: "crasher",
   inMessages: defineMessages<EtfTerm>(),
@@ -64,7 +64,7 @@ const Crasher = defineActor({
   },
 });
 
-/** A node listening on a port nobody knows, and a peer connected to it. */
+/** A node listening on a port nobody knows, and another node connected to it. */
 interface Serving {
   readonly node: ErlangNode;
   readonly answerer: Awaited<ReturnType<typeof Answerer.spawn>>;
@@ -314,7 +314,7 @@ describe("a node", () => {
     await answerer.stop();
     await arrived.waitFor(2);
 
-    // A name is what the peer matched this answer against, so a name is what comes back.
+    // A name is what the node matched this answer against, so a name is what comes back.
     expect(frames[1]?.kind === "message" && frames[1].control).toEqual({
       kind: "monitorExit",
       from: atom("answer"),
@@ -338,12 +338,12 @@ describe("a node", () => {
       reason: atom("noproc"),
     });
 
-    // The connection is still the peer's: an address nobody answers says nothing about the wire.
+    // The connection is still the node's: an address nobody answers says nothing about the wire.
     await beat(peer);
     await heardArrived.waitFor(1);
   });
 
-  it("forgets a watch the peer cancelled: the process ends and nothing is said about it", async () => {
+  it("forgets a watch the node cancelled: the process ends and nothing is said about it", async () => {
     const { node, answerer, peer, frames, arrived } = await serving();
     const address = node.pidOf(answerer);
     const ref = reference(PEER, 12);
@@ -378,7 +378,7 @@ describe("a node", () => {
     await peer.send({ kind: "message", control: { kind: "monitor", from: PEER_PID, to: address, ref }, payload: null });
     await beat(peer);
     await arrived.waitFor(1);
-    // The end and the close happen in one turn: the peer that watched the process reads why it ended, and
+    // The end and the close happen in one turn: the node that watched the process reads why it ended, and
     // `noconnection` would be a different fact.
     await answerer.stop();
     await node.close();
@@ -444,7 +444,7 @@ describe("a node", () => {
     await node.link(address, PEER_PID);
 
     await answerer.stop();
-    // The peer hears the link was made, and then that this end is over: a link ends both.
+    // The node hears the link was made, and then that this end is over: a link ends both.
     await arrived.when(() => frames.some((said) => said.kind === "message" && said.control.kind === "exit"));
 
     const ended = frames.find((said) => said.kind === "message" && said.control.kind === "exit");
