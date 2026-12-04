@@ -1,8 +1,8 @@
 # posipaki: An Instance, and Named Processes
 
-> **Status**: Slices 1 and 2 built 2026-12-04: the instance, made on the first spawn and carried into every
-> fork, and the registry it holds, with `whois` for a caller outside any process. The plugins and the cluster are not
-> built.
+> **Status**: Slices 1 to 3 built 2026-12-04: the instance, made on the first spawn and carried into every fork;
+> the registry it holds, with `whois` for a caller outside any process; and the two plugins that take a
+> name. The cluster is not built.
 
 ## Summary
 
@@ -75,9 +75,10 @@ defineActor({ name: "router", plugins: [registerProcess] });          // as `rou
 defineActor({ name: "router", plugins: [registerAs("the-router")] }); // as `the-router`
 ```
 
-`registerProcess` takes the name the definition already carries; `registerAs` takes the caller's. Both register in
-`setup` and free the name in `afterEnd`. A hook runs on the inner surface, so the drop reaches the same instance the
-registration went into.
+`registerProcess` takes the name the process is started with; `registerAs` takes the caller's. Both take the name in
+`afterStart` and free it in `afterEnd`, on the inner surface, so the drop reaches the same instance the registration
+went into. A name the registry refuses ends the actor: the plugin calls `exit` with the refusal, and the process does
+not run unnamed. A name another process holds, and a colon, are both refusals of that kind.
 
 ## Decisions
 
@@ -113,7 +114,10 @@ registration went into.
    `this.instance.registry`, plus `whois` for a caller that holds no instance. Seven cases over real actors: a name
    answers its process, refusal, the move, freeing, a colon refused, the registry reached from a running process, and
    `whois` against the active instance.
-3. The plugins: `registerProcess` and `registerAs`, and the name dropped in `afterEnd`.
+3. Built 2026-12-04: `src/plugins/register.ts`, `registerProcess` and `registerAs`, taking the name in `afterStart` and
+   freeing it in `afterEnd`. Five cases over real actors: the name taken and freed, an actor without the plugin left
+   out, a held name ending the actor, and a colon ending it. Proven to discriminate: without the drop both registration
+   cases fail, and without the `exit` both refusals hang the actor instead of ending it.
 
 ## Open
 

@@ -43,6 +43,7 @@ export default defineConfig([
       "src/hooks.ts",
       "src/plugins/debug-logger.ts",
       "src/plugins/tree-introspection.ts",
+      "src/plugins/register.ts",
       "src/port/index.ts",
       "src/port/node.ts",
       "src/remote/index.ts",

@@ -35,6 +35,10 @@
       "types": "./dist/plugins/tree-introspection.d.ts",
       "default": "./dist/plugins/tree-introspection.js"
     },
+    "./plugins/register": {
+      "types": "./dist/plugins/register.d.ts",
+      "default": "./dist/plugins/register.js"
+    },
     "./port": {
       "types": "./dist/port/index.d.ts",
       "default": "./dist/port/index.js"
