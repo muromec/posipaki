@@ -20,12 +20,13 @@ is written in this package.
 ```ts
 const node = await startNode({ self: "probe@10.0.0.2", cookie, register: false });
 const remote = await makeErlangRef({ node: nodeRef("robot", "10.0.0.3"), process: "hello_echo" }).spawn(undefined);
-await remote.send({ type: "SEND", value: [Symbol.for("hello"), aProcess, "hi"] });
+await remote.send({ type: "ETF_RAW", body: toTerm([Symbol.for("hello"), aProcess, "hi"], (p) => node.pidOf(p)) });
 ```
 
-`makeErlangRef` is the actor that stands for that process: a `SEND` writes the value it carries to it, and the actor ends
-when that process does. `makeErlangConnect` takes the address from the fork's args instead, and `makeErlangFactory` starts
-a function on another node.
+`makeErlangRef` is the actor that stands for that process: an `ETF_RAW` is the term it writes, and the actor ends when that
+process does. A caller holding a value converts it with `toTerm`, which turns a process handle into the pid the term must
+carry. `makeErlangConnect` takes the address from the fork's args instead, and `makeErlangFactory` starts a function on
+another node.
 
 ## Serving a process
 

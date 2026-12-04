@@ -113,4 +113,3 @@ export { withTimeout } from "./timeout.ts";
 export { erlangFunctions, Rex, RPC_NAME, startRpc, type RpcCall, type RpcTable } from "./rpc/rex.ts";
 
 export { ErlangList, toTerm, toValue, type Value } from "./etf/values.ts";
-export type { ErlangSend } from "./process/actor.ts";

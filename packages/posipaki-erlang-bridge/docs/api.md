@@ -64,14 +64,14 @@ same body, and the difference is only where the address comes from.
 asked. A local process may be one of the parameters: it crosses as its pid, which is how a started process is given
 somewhere to answer.
 
-A `SEND {value}` goes to the far process as that value. `node.pidOf(this.self)` in setup mints the address this side serves
-at, and the actor ends when the far process ends, with the same reason. Nothing comes out of it: a term says where its
-answer goes, so the layer composing the value puts `this.self` inside it and the answer arrives at that process.
-process.
+An `ETF_RAW {body}` is written to the far process as that term. `node.pidOf(this.self)` in setup mints the address this
+side serves at, and the actor ends when the far process ends, with the same reason. Nothing comes out of it: a term says
+where its answer goes, so the caller puts `this.self` inside it and the answer arrives at that process. A value converts
+to a term with `toTerm(value, pidOf)`.
 
 ```
 const remote = await this.fork(makeErlangRef({ node: where, process: "watcher" }));
-await remote.send({ type: "SEND", value: [this.self, "hi"] });
+await remote.send({ type: "ETF_RAW", body: tuple(processTerm(this.self), binary("hi")) });
 ```
 
 Two handles, split where the protocol does:
