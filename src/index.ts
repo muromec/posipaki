@@ -41,8 +41,9 @@ export type {
 
 // ── instance ──────────────────────────────────────────────────────────────
 
-export { createPosipaki, setActivePosipaki, activePosipaki } from "./instance.js";
+export { createPosipaki, setActivePosipaki, activePosipaki, whois } from "./instance.js";
 export type { PosipakiInstance } from "./instance.js";
+export type { Registry } from "./registry.js";
 
 // ── hooks ─────────────────────────────────────────────────────────────────
 

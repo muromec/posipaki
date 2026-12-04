@@ -1,7 +1,8 @@
 # posipaki: An Instance, and Named Processes
 
-> **Status**: Slice 1 built 2026-12-04: the instance, made on the first spawn and carried into every fork. The
-> registry, the plugins and the cluster are not built.
+> **Status**: Slices 1 and 2 built 2026-12-04: the instance, made on the first spawn and carried into every
+> fork, and the registry it holds, with `whois` for a caller outside any process. The plugins and the cluster are not
+> built.
 
 ## Summary
 
@@ -105,15 +106,17 @@ registration went into.
 ## Slices
 
 1. Built 2026-12-04: the instance itself. `createPosipaki`, `setActivePosipaki`, `activePosipaki`; `ctx.instance`,
-   resolved at the first spawn and handed to every fork. `PosipakiInstance` has no fields yet. The tests are three real
-   actors: a first spawn making an instance that later spawns share, a test's instance standing until it is replaced,
-   and a fork keeping its parent's instance while another is active.
-2. The registry: the four verbs on their own object, held by the instance, reached from a process as
-   `this.instance.registry`.
+   resolved at the first spawn and handed to every fork. The tests are three real actors: a first spawn making an
+   instance that later spawns share, a test's instance standing until it is replaced, and a fork keeping its parent's
+   instance while another is active.
+2. Built 2026-12-04: the registry, `src/registry.ts`, held by the instance and reached from a process as
+   `this.instance.registry`, plus `whois` for a caller that holds no instance. Seven cases over real actors: a name
+   answers its process, refusal, the move, freeing, a colon refused, the registry reached from a running process, and
+   `whois` against the active instance.
 3. The plugins: `registerProcess` and `registerAs`, and the name dropped in `afterEnd`.
 
 ## Open
 
-- **What else the instance holds.** The registry next; the cluster and the spawner defaults after it.
+- **What else the instance holds.** The cluster next, then the spawner defaults.
 - **`whois` and a mirrored name.** Whether a registration mirrored to another node answers a handle, which is local, or
   something that names its node as well, which is a different type.

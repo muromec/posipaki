@@ -4,14 +4,19 @@
 // application that never thinks about instances still has one.  A test builds its own and sets it, so
 // that every case starts from an empty container rather than from the names the last case left.
 
-/** The container a tree of processes lives in.  The registry of names goes here next. */
-export interface PosipakiInstance {}
+import type { AnyProcess } from "./process.async.js";
+import { createRegistry, type Registry } from "./registry.js";
 
-let active: PosipakiInstance | null = null;
+/** The container a tree of processes lives in: the names it knows, and later the cluster it speaks to. */
+export interface PosipakiInstance {
+  readonly registry: Registry;
+}
 
 export function createPosipaki(): PosipakiInstance {
-  return {};
+  return { registry: createRegistry() };
 }
+
+let active: PosipakiInstance | null = null;
 
 /** Puts an instance in place for what starts next.  Null says nothing is active. */
 export function setActivePosipaki(instance: PosipakiInstance | null): void {
@@ -22,4 +27,9 @@ export function setActivePosipaki(instance: PosipakiInstance | null): void {
 export function activePosipaki(): PosipakiInstance {
   active ??= createPosipaki();
   return active;
+}
+
+/** A name's process in the active instance, or null.  For a caller that is not a process itself. */
+export function whois(name: string): AnyProcess | null {
+  return activePosipaki().registry.whereis(name);
 }
