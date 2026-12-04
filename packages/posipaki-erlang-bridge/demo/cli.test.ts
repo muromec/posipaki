@@ -44,8 +44,11 @@ async function serving(): Promise<{ erlang: ErlangNode; sent: Array<{ name: stri
     sent.push({ name, body });
     seen();
   });
-  // The actor watches what it stands for; no peer answers here, so a watch that never settles is what the case needs.
-  vi.spyOn(erlang, "watchName").mockImplementation(() => new Promise(() => undefined));
+  // The actor watches what it stands for and waits for that watch to be set; no peer answers here, so the end it waits
+  // for never comes, which is what the case needs.
+  vi.spyOn(erlang, "watchName").mockImplementation(() =>
+    Promise.resolve({ ended: new Promise(() => undefined), cancel: () => undefined }),
+  );
   opened.push(erlang);
   return { erlang, sent, arrived };
 }
@@ -55,7 +58,7 @@ describe("Cli", () => {
     const { erlang, sent, arrived } = await serving();
     const printed = vi.spyOn(console, "log").mockImplementation(() => undefined);
 
-    const cli = await Cli.spawn({ node: REF, processName: "echo", message: "hi" });
+    const cli = await Cli.spawn({ node: REF, processName: "echo" });
     spawned.push(cli);
 
     await arrived;

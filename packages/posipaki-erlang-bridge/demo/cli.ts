@@ -2,24 +2,22 @@
 //
 // It forks an actor that stands for the name it was given, sends it one term, prints what comes back and exits. Nothing
 // here waits on a wire: the answer is this actor's own in-message, because the term carries this actor's address.
-//
-// The node is asked for by the cluster name the reference carries, and this actor is served by it: the term carries this
-// process's own address, which is what the answer is routed to.
 
 import { defineActor, defineMessages } from "posipaki";
 
 import { makeErlangRef } from "../src/process/actor.ts";
-import type { NodeRef } from "../src/node/cluster.ts";
+import { nodeName, type NodeRef } from "../src/node/cluster.ts";
 import type { EtfValue } from "../src/node/node.ts";
 import { show } from "../src/process/processes.ts";
+
+/** What the demo sends. */
+const TEXT = "hi";
 
 export interface CliArgs {
   /** The node whose process is asked, by name. */
   readonly node: NodeRef;
   /** The name registered on that node. */
   readonly processName: string;
-  /** The text the term will carry. */
-  readonly message: string;
 }
 
 /** Asks one name on one node, and ends with the answer printed. */
@@ -30,9 +28,11 @@ export const Cli = defineActor({
 
   async setup(args: CliArgs) {
     const peer = await this.fork(makeErlangRef({ node: args.node, process: args.processName }));
+    // What this run is about to do, said where a reader of the output sees it.
+    console.log(`asking ${args.processName} on ${nodeName(args.node)}: "${TEXT}"`);
     // The value names this process, and the layers turn it into an address on the way out and a handle on the way in:
     // `toTerm` asks the node for a pid when it meets one, which is what serves this actor at that address.
-    await peer.send({ type: "ETF", value: [this.self, args.message] });
+    await peer.send({ type: "ETF", value: [this.self, TEXT] });
     return { public: null, private: { args } };
   },
 

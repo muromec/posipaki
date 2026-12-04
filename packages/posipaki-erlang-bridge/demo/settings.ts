@@ -1,37 +1,36 @@
 // ── what a run needs that the machine already knows ────────────────────────
 //
-// `erl` needs no cookie on its command line: it reads `~/.erlang.cookie`, writes one when there is none, and claims a
-// name from the host it runs on. A demo says the same facts the same way, and a flag is the knob when the file or the
-// host is not what a run wants.
+// `erl` needs no cookie on its command line: it reads `~/.erlang.cookie` and claims a name from the host it runs on. A
+// demo says the same facts the same way, so neither is a knob here.
 
-import { randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 
 /** The file `erl` keeps its cookie in. */
 const COOKIE_FILE = `${homedir()}/.erlang.cookie`;
 
 /**
- * The cookie a run uses: the flag, then `POSIPAKI_COOKIE`, then the file `erl` reads.
+ * The cookie a run uses: the one in `~/.erlang.cookie`.
  *
- * A file that does not exist is written, with the owner's read and write and nothing else, which is what `erl` does with
- * its first run. The value is never printed.
+ * A missing file is a missing fact, not something to invent. `erl` writes it on its first run, so a run that finds none
+ * is told to start the Erlang side, which is the thing it is waiting for anyway.
  */
-export function cookieOf(given?: string): string {
-  if (given !== undefined) return given;
-  const fromEnv = process.env.POSIPAKI_COOKIE;
-  if (fromEnv !== undefined) return fromEnv;
+export function cookieOf(): string {
   try {
     return readFileSync(COOKIE_FILE, "utf8").trim();
   } catch {
-    const made = randomBytes(15).toString("base64").replace(/[^A-Za-z0-9]/g, "");
-    writeFileSync(COOKIE_FILE, `${made}\n`, { mode: 0o600 });
-    console.error(`no cookie: wrote one to ${COOKIE_FILE}, as \`erl\` would`);
-    return made;
+    throw new Error(
+      `no cookie at ${COOKIE_FILE}: start the Erlang side first, which writes one — erl -sname robot -noshell -eval 'robot:start().'`,
+    );
   }
 }
 
-/** The name this side claims: the flag, or `posipaki` on the host it runs on. */
+/** This machine's short host name: the host part of a `-sname` node, and what a short peer name is completed with. */
+export function shortHost(): string {
+  return hostname().split(".")[0] ?? hostname();
+}
+
+/** The node name this side claims: the one given, or `posipaki` on this host. */
 export function nameOf(given?: string): string {
-  return given ?? `posipaki@${hostname()}`;
+  return given ?? `posipaki@${shortHost()}`;
 }

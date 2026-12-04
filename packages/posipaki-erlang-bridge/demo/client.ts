@@ -1,45 +1,54 @@
 #!/usr/bin/env bun
 /**
- * Sends a term to a registered process on an Erlang node and prints the answer.
+ * Sends one term to a name on an Erlang node and prints the answer.
  *
- *   erlc robot.erl
- *   erl -name robot@192.168.88.20 -setcookie pocookie -noshell -eval 'robot:start().'
+ * The Erlang side is `robot.erl`, at the package root: compile it and start it on this machine
+ * (`erlc robot.erl && erl -sname robot -noshell -eval 'robot:start().'`), then run this with no arguments.
+ * `--to-node robot@somemachine` addresses a node on another machine, and `--to` picks the name to send to.
  *
- *   bun demo/client.ts 192.168.88.20 --to hello_echo --message hi
- *
- * The cookie is what `erl` would use: `~/.erlang.cookie`, written on the first run when there is none, and `--cookie`
- * when the run wants another one.
- *
- * The node is the only thing this file sets up; everything after it is the `Cli` actor, which forks the proxy as
- * its child and ends when the answer arrives.
+ * The cookie comes from `~/.erlang.cookie`, which `erl` writes when it first runs. The node this side starts stays out of
+ * the mapper, and is closed when the answer has been printed.
  */
 
-import { makeCluster, nodeRef } from "../src/node/cluster.ts";
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { nodeName } from "../src/node/cluster.ts";
 import { startNode } from "../src/node/node.ts";
 import { withTimeout } from "../src/timeout.ts";
 import { parseArgs } from "./args.ts";
 import { Cli } from "./cli.ts";
+import { cookieOf } from "./settings.ts";
 
 /** How long the answer may take before the client gives up on it. */
 const TIMEOUT_MS = 10_000;
 
+/** The Erlang side of the demo, beside this package. */
+const ERLANG_SIDE = fileURLToPath(new URL("../robot.erl", import.meta.url));
+
+/** What a run that finds nobody at the other end is told: the one thing that makes the demo work. */
+const START_ERLANG =
+  `start the Erlang side first — in ${dirname(ERLANG_SIDE)}: erlc robot.erl && ` +
+  `erl -sname robot -noshell -eval 'robot:start().'`;
+
 async function main(argv: string[]): Promise<void> {
   const options = parseArgs(argv);
-  // A node is started even though nothing connects to this one: the connection and the pids are the node's, not a cluster's.
-  // It stays out of the mapper, so no epmd has to answer here — it opens the connection and the answer comes back on it.
-  const node = await startNode({
-    self: options.self,
-    cookie: options.cookie,
-    register: false,
-  });
+  if (!existsSync(ERLANG_SIDE)) {
+    throw new Error(`there is no ${ERLANG_SIDE}: this checkout is missing the Erlang side of the demo`);
+  }
 
-  const cli = await Cli.spawn({
-    node: nodeRef(options.node, options.host),
-    processName: options.to,
-    message: options.message,
+  // The connection and the pids are the node's, not a cluster's, so one is started even though nothing connects to it.
+  // It stays out of the mapper, so no epmd has to answer here: this side opens the connection and the answer comes back.
+  const node = await startNode({ self: options.self, cookie: cookieOf(), register: false });
+
+  // A spawn that fails is most often a node with nobody on it, so the sentence carries what to start.
+  const cli = await Cli.spawn({ node: options.node, processName: options.to }).catch((error: unknown) => {
+    const said = error instanceof Error ? error.message : String(error);
+    throw new Error(`${said}\n${START_ERLANG}`);
   });
   try {
-    await withTimeout(cli.wait(), TIMEOUT_MS, "no answer from the node");
+    await withTimeout(cli.wait(), TIMEOUT_MS, `no answer from ${nodeName(options.node)}: ${START_ERLANG}`);
   } finally {
     // The connection the node holds is what keeps this process alive: closing it is the last thing main does.
     await cli.stop().catch(() => undefined);

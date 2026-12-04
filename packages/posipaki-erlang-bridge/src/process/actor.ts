@@ -12,7 +12,7 @@
 
 import { defineActor, defineMessages, type ActorDefinition } from "posipaki";
 
-import type { NodeRef, Watch } from "../node/cluster.ts";
+import type { NodeRef } from "../node/cluster.ts";
 import { nodeNamed, type ErlangNode, type EtfTerm } from "../node/node.ts";
 import {
   processNamed,
@@ -89,11 +89,11 @@ export function erlangActor<Args>(
       // An address of this side: a send to a registered name says who sent it, and this is the pid that says it.
       node.pidOf(this.self);
       // It stands for a process: when that process ends, so does this one, with the same reason. A name ends with the
-      // process holding it, and the watch on a name answers the same way.
-      void far
-        .monitor()
-        .then((watch: Watch) => watch.ended)
-        .then((reason: VisibleTerm) => this.exit(reason));
+      // process holding it, and the watch on a name answers the same way. The watch is set here rather than in the
+      // background: an actor that cannot watch what it stands for has nothing to be, and the sentence that says why is
+      // the one its start fails with.
+      const watch = await far.monitor();
+      void watch.ended.then((reason: VisibleTerm) => this.exit(reason));
       return { public: { far }, private: { far } };
     },
 

@@ -10,7 +10,7 @@
  * node, which resolves it.
  *
  *   bun demo/node.ts                                            # posipaki@<this host>, cookie from ~/.erlang.cookie
- *   bun demo/node.ts --name probe@10.0.0.2 --cookie s3cret
+ *   bun demo/node.ts --name probe@10.0.0.2
  *
  * It serves until stopped: ^C is how it ends.
  */
@@ -40,7 +40,7 @@ function localPart(name: string): string {
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const self = nameOf(flag(argv, "name"));
-  const cookie = cookieOf(flag(argv, "cookie"));
+  const cookie = cookieOf();
   const host = flag(argv, "host") ?? "0.0.0.0";
   const port = Number(flag(argv, "port") ?? "0");
   const served = localPart(self);

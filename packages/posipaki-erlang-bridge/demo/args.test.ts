@@ -5,50 +5,40 @@
 
 import { describe, expect, it } from "vitest";
 
-import { parseArgs, USAGE } from "./args.ts";
+import { parseArgs } from "./args.ts";
+import { nameOf, shortHost } from "./settings.ts";
 
 describe("parseArgs", () => {
-  it("takes a host, and answers what the defaults are", () => {
-    expect(parseArgs(["192.168.88.20", "--cookie", "pocookie"])).toEqual({
-      host: "192.168.88.20",
-      cookie: "pocookie",
-      node: "robot",
+  it("answers the defaults when it is given nothing", () => {
+    expect(parseArgs([])).toEqual({
+      node: { cluster: "default", node: "robot", host: shortHost() },
       to: "hello_echo",
-      self: "posipaki@192.168.88.20",
-      message: "robot",
+      self: nameOf(),
     });
   });
 
-  it("takes the flags, wherever they stand", () => {
-    expect(parseArgs(["--node", "probe", "10.0.0.2", "--message", "ping", "--cookie", "pw", "--self", "me@there"])).toEqual({
-      host: "10.0.0.2",
-      cookie: "pw",
+  it("takes a short node name on this host, or a whole one", () => {
+    expect(parseArgs(["--to-node", "probe"]).node).toEqual({ cluster: "default", node: "probe", host: shortHost() });
+    expect(parseArgs(["--to-node", "probe@10.0.0.2"]).node).toEqual({
+      cluster: "default",
       node: "probe",
-      to: "hello_echo",
-      self: "me@there",
-      message: "ping",
+      host: "10.0.0.2",
     });
   });
 
   it("sends to the name a run names, and to hello_echo when it names none", () => {
-    expect(parseArgs(["10.0.0.2", "--cookie", "pw", "--node", "robot", "--to", "probe"]).to).toBe("probe");
+    expect(parseArgs(["--to", "probe"]).to).toBe("probe");
   });
 
-  it("asks for what it cannot work with", () => {
-    expect(() => parseArgs([])).toThrow(USAGE);
+  it("refuses a word that is not a flag", () => {
+    expect(() => parseArgs(["10.0.0.2"])).toThrow("this program takes flags only, and '10.0.0.2' is not one");
   });
 
   it("refuses a flag it does not have, and says which it does", () => {
-    expect(() => parseArgs(["10.0.0.2", "--cookie", "pw", "--nmae", "robot"])).toThrow(
-      "there is no --nmae: this program has --cookie, --node, --to, --self, --message",
-    );
+    expect(() => parseArgs(["--message", "hi"])).toThrow("there is no --message: this program has --to-node, --to");
   });
 
   it("refuses a flag with nothing after it", () => {
-    expect(() => parseArgs(["10.0.0.2", "--cookie", "pw", "--to"])).toThrow("--to needs a value");
-  });
-
-  it("refuses a second positional", () => {
-    expect(() => parseArgs(["10.0.0.2", "--cookie", "pw", "extra"])).toThrow("unexpected after the host: extra");
+    expect(() => parseArgs(["--to"])).toThrow("--to needs a value");
   });
 });
