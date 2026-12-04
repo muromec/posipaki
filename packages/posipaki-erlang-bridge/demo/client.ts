@@ -26,12 +26,11 @@ const TIMEOUT_MS = 10_000;
 async function main(argv: string[]): Promise<void> {
   const options = parseArgs(argv);
   // A node is started even though nothing connects to this one: the connection and the pids are the node's, not a cluster's.
+  // It stays out of the mapper, so no epmd has to answer here — it opens the connection and the answer comes back on it.
   const node = await startNode({
     self: options.self,
     cookie: options.cookie,
     register: false,
-    connectMs: TIMEOUT_MS,
-    port: 0,
   });
 
   const cli = await Cli.spawn({
