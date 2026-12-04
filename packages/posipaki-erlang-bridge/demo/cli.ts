@@ -29,9 +29,7 @@ export const Cli = defineActor({
   outMessages: defineMessages<never>(),
 
   async setup(args: CliArgs) {
-    const peer = await this.fork(makeErlangRef({ node: args.node, process: args.processName }), undefined, {
-      name: args.processName,
-    });
+    const peer = await this.fork(makeErlangRef({ node: args.node, process: args.processName }));
     // The value names this process, and the layers turn it into an address on the way out and a handle on the way in:
     // `toTerm` asks the node for a pid when it meets one, which is what serves this actor at that address.
     await peer.send({ type: "ETF", value: [this.self, args.message] });
