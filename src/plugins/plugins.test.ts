@@ -9,7 +9,7 @@ import { defineActor, defineMessages } from "../define-actor.js";
 import { stopPropagation, mergeConfigs } from "../hooks.js";
 import type { ActorPlugin } from "../hooks.js";
 import type { Message } from "../types.js";
-import { nextState } from "../testing/"
+import { nextMessage, nextState } from "../testing/"
 
 // ── helpers ──────────────────────────────────────────────────────────────
 
@@ -94,8 +94,11 @@ describe("plugin basic", () => {
     // onStart fires during startup
     expect(sp.calls).toContain("A:a:afterStart");
 
+    // The handler's own PONG is the fact that the message went through: onMessage and onEmit run
+    // before it is delivered.
+    const emitted = nextMessage(proc);
     proc.send!({ type: "POKE", n: 1 });
-    await new Promise((r) => setTimeout(r, 0));
+    await emitted;
 
     expect(sp.calls).toContain("A:onMessage:POKE");
     expect(sp.calls).toContain("A:onEmit");
@@ -504,9 +507,10 @@ describe("full lifecycle coverage", () => {
     // onStart should have fired
     expect(fired).toContain("afterStart");
 
-    // Send a message — onMessage + handler:POKE should fire
+    // Send a message — onMessage + handler:POKE should fire, and the handler's PONG says so.
+    const emitted = nextMessage(proc);
     proc.send({ type: "POKE", n: 1 });
-    await new Promise((r) => setTimeout(r, 0));
+    await emitted;
     expect(fired).toContain("onMessage");
     expect(fired).toContain("handler:POKE");
 
