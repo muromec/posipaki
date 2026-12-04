@@ -10,7 +10,7 @@ import { defineActor, defineMessages } from "posipaki";
 
 import { makeErlangRef } from "../src/process/actor.ts";
 import type { NodeRef } from "../src/node/cluster.ts";
-import { nodeNamed, type EtfValue } from "../src/node/node.ts";
+import type { EtfValue } from "../src/node/node.ts";
 import { show } from "../src/process/processes.ts";
 
 export interface CliArgs {
@@ -29,14 +29,12 @@ export const Cli = defineActor({
   outMessages: defineMessages<never>(),
 
   async setup(args: CliArgs) {
-    const node = nodeNamed(args.node.cluster);
-    // An address for this actor: the answer is addressed to the pid the term carries, and the node routes it here.
-    node.pidOf(this.self);
     const peer = await this.fork(makeErlangRef({ node: args.node, process: args.processName }), undefined, {
       name: args.processName,
     });
-    // The value names this process, and the layers turn it into an address on the way out and a handle on the way in.
-    await peer.send({ type: "ETF", value: [this.self, Buffer.from(args.message, "utf8")] });
+    // The value names this process, and the layers turn it into an address on the way out and a handle on the way in:
+    // `toTerm` asks the node for a pid when it meets one, which is what serves this actor at that address.
+    await peer.send({ type: "ETF", value: [this.self, args.message] });
     return { public: null, private: { args } };
   },
 

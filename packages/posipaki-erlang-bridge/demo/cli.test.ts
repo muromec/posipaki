@@ -67,6 +67,8 @@ describe("Cli", () => {
     expect(term?.kind).toBe("tuple");
     if (term?.kind !== "tuple") return;
     expect(term.items[0]).toEqual(erlang.pidOf(cli));
+    // The text crosses as what the caller wrote: a string goes as an Erlang string, and `hello_echo` answers either shape.
+    expect(term.items[1]).toEqual({ kind: "string", value: "hi" });
 
     // A term the node would deliver to the CLI is its in-message, and it ends the actor.
     const answered: EtfValue = {
