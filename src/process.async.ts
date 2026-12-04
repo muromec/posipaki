@@ -275,23 +275,30 @@ export class AsyncProcess<
   }
 
   /**
-   * The process never started: its first `next()` rejected before any state
-   * existed.  The failure *is* the outcome, so `ready()` carries it — `spawn()`
-   * waits on `ready()`, which is what turns a spawner that fails into a spawn
-   * that fails, with its own error intact.  Whoever is already parked in
-   * `wait()` is told as well; a later `wait()` sees the process as ended.
+   * The process never started: its first `next()` rejected before any state existed.  The failure is
+   * the outcome, so `ready()` carries it — `spawn()` waits on `ready()`, which is what turns a spawner
+   * that fails into a spawn that fails, with its own error intact.
    */
   private pvtStartFailed(e: unknown): void {
+    this.pvtReady.reject(e);
+    this.pvtCrashed(e);
+  }
+
+  /**
+   * The process's generator threw.  Two paths arrive here: a start that failed before its first yield,
+   * and a process that was running and then threw (`afterStart`, or a message nothing handled).  The
+   * process is over either way, so its waiters settle and a message sent afterwards is dropped rather
+   * than buffered for a loop that no longer exists.
+   */
+  private pvtCrashed(e: unknown): void {
+    if (this.pvtDead) return;
     this.pvtDead = true;
-    // Abandon the generator: it is already finished (it threw), but nothing
-    // may tick it again.
+    // Abandon the generator: it is already finished (it threw), but nothing may tick it again.
     this.current = null;
     this.buffer.length = 0;
     this.nextTick?.cancel();
     this.nextTick = null;
     this.pvtUnsubscribeAll();
-
-    this.pvtReady.reject(e);
     this.pvtFailed(e);
   }
 
@@ -395,7 +402,7 @@ export class AsyncProcess<
       this.notify();
       this.pvtEatResult(ret);
     } catch (e) {
-      this.pvtFailed(e);
+      this.pvtCrashed(e);
     } finally {
       this.pvtTickInProgress = false;
     }
@@ -408,7 +415,7 @@ export class AsyncProcess<
     try {
       return await this.current!.next(msgAndSender);
     } catch (e) {
-      this.pvtFailed(e);
+      this.pvtCrashed(e);
       return { done: true, value: undefined };
     }
   }
@@ -417,11 +424,16 @@ export class AsyncProcess<
     ret: IteratorResult<State | null, void> | Promise<IteratorResult<State | null, void>> | null,
   ): void {
     if (!ret) return;
-    Promise.resolve(ret).then((r) => {
-      if (r.done) {
-        this.exitWaiter.resolve();
-      }
-    });
+    Promise.resolve(ret).then(
+      (r) => {
+        if (r.done) {
+          this.exitWaiter.resolve();
+        }
+      },
+      // A generator that threw after its first yield: `afterStart` and everything the dispatch loop
+      // runs.  Nothing else hears that rejection, so the process is ended here.
+      (e) => this.pvtCrashed(e),
+    );
   }
 
   /** Broadcast a message to all children. */

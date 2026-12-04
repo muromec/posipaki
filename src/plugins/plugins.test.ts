@@ -728,3 +728,75 @@ describe("onError: plugins + actor ordering", () => {
     expect(fired).toEqual(["plug2", "plug1"]);
   });
 });
+
+// ── a hook that throws once the actor is running ─────────────────────────
+//
+// `afterStart` runs after the first yield, so the spawn has already returned by the time it can
+// throw.  Whatever happens to the error, the process must not be left half alive: it is either over
+// (wait settles, nothing is handled any more) or it runs normally.
+
+/** True when the promise is over within `ms`, whichever way it went. */
+async function settledWithin(p: Promise<unknown>, ms = 200): Promise<boolean> {
+  return Promise.race([
+    p.then(
+      () => true,
+      () => true,
+    ),
+    new Promise<boolean>((done) => setTimeout(() => done(false), ms)),
+  ]);
+}
+
+function throwingAfterStart(message: string): ActorPlugin {
+  const plugin: ActorPlugin = async function throwingAfterStartPlugin(config) {
+    return mergeConfigs(config, {
+      afterStart() {
+        throw new Error(message);
+      },
+    });
+  };
+  return plugin;
+}
+
+describe("afterStart that throws", () => {
+  it("ends an actor whose plugin throws, rather than leaving it half alive", async () => {
+    const ThroughPlugin = defineActor({
+      inMessages: Pin,
+      plugins: [throwingAfterStart("plugin boom")],
+      setup: () => ({ hits: 0 }),
+      handlers: {
+        POKE() {
+          this.state.hits++;
+        },
+      },
+    });
+
+    const proc = await ThroughPlugin.spawn({});
+
+    expect(await settledWithin(proc.wait())).toBe(true);
+    proc.send({ type: "POKE", n: 1 });
+    await new Promise((done) => setTimeout(done, 30));
+    expect(proc.state).toEqual({ hits: 0 });
+  });
+
+  it("ends an actor whose own afterStart throws", async () => {
+    const OwnAfterStart = defineActor({
+      inMessages: Pin,
+      afterStart() {
+        throw new Error("actor boom");
+      },
+      setup: () => ({ hits: 0 }),
+      handlers: {
+        POKE() {
+          this.state.hits++;
+        },
+      },
+    });
+
+    const proc = await OwnAfterStart.spawn({});
+
+    expect(await settledWithin(proc.wait())).toBe(true);
+    proc.send({ type: "POKE", n: 1 });
+    await new Promise((done) => setTimeout(done, 30));
+    expect(proc.state).toEqual({ hits: 0 });
+  });
+});
