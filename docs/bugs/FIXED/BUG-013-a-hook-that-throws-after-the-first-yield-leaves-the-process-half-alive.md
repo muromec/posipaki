@@ -22,5 +22,7 @@ and calls it; `pvtEatResult`'s new rejection handler, `pvtSafeNext` and `pvtTick
 process whose generator threw is over, whether it threw at start or after a hundred messages.
 
 **Tests:** `src/plugins/plugins.test.ts` — *"afterStart that throws"*, both cases: a plugin's
-`afterStart` and the actor's own. Proven to discriminate: with the rejection handler removed, both
-cases wait out the bound instead of settling.
+`afterStart` and the actor's own. Each sends one message and races `wait()` against the next state
+notification, so the two outcomes it accepts are the two a process may have: ended, or running. No
+sleep, and no assertion on an absence. Proven to discriminate: with the rejection handler removed,
+both cases fail.

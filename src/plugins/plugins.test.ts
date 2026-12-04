@@ -9,6 +9,7 @@ import { defineActor, defineMessages } from "../define-actor.js";
 import { stopPropagation, mergeConfigs } from "../hooks.js";
 import type { ActorPlugin } from "../hooks.js";
 import type { Message } from "../types.js";
+import { nextState } from "../testing/"
 
 // ── helpers ──────────────────────────────────────────────────────────────
 
@@ -733,19 +734,9 @@ describe("onError: plugins + actor ordering", () => {
 //
 // `afterStart` runs after the first yield, so the spawn has already returned by the time it can
 // throw.  Whatever happens to the error, the process must not be left half alive: it is either over
-// (wait settles, nothing is handled any more) or it runs normally.
+// (wait settles) or it runs normally (a message is handled).
 
-/** True when the promise is over within `ms`, whichever way it went. */
-async function settledWithin(p: Promise<unknown>, ms = 200): Promise<boolean> {
-  return Promise.race([
-    p.then(
-      () => true,
-      () => true,
-    ),
-    new Promise<boolean>((done) => setTimeout(() => done(false), ms)),
-  ]);
-}
-
+/** A plugin whose `afterStart` throws. */
 function throwingAfterStart(message: string): ActorPlugin {
   const plugin: ActorPlugin = async function throwingAfterStartPlugin(config) {
     return mergeConfigs(config, {
@@ -771,11 +762,17 @@ describe("afterStart that throws", () => {
     });
 
     const proc = await ThroughPlugin.spawn({});
-
-    expect(await settledWithin(proc.wait())).toBe(true);
+    // Both outcomes are whole, and each one writes: the process ends, or it handles the message.
+    // A process that is halfway writes neither, and this race never settles.  A failed process
+    // rejects `wait()`, so the ending is either arm.
+    const ended = proc.wait().then(
+      () => "ended" as const,
+      () => "ended" as const,
+    );
+    const ran = nextState(proc).then(() => "ran" as const);
     proc.send({ type: "POKE", n: 1 });
-    await new Promise((done) => setTimeout(done, 30));
-    expect(proc.state).toEqual({ hits: 0 });
+
+    expect(await Promise.race([ended, ran])).toBe("ended");
   });
 
   it("ends an actor whose own afterStart throws", async () => {
@@ -793,10 +790,13 @@ describe("afterStart that throws", () => {
     });
 
     const proc = await OwnAfterStart.spawn({});
-
-    expect(await settledWithin(proc.wait())).toBe(true);
+    const ended = proc.wait().then(
+      () => "ended" as const,
+      () => "ended" as const,
+    );
+    const ran = nextState(proc).then(() => "ran" as const);
     proc.send({ type: "POKE", n: 1 });
-    await new Promise((done) => setTimeout(done, 30));
-    expect(proc.state).toEqual({ hits: 0 });
+
+    expect(await Promise.race([ended, ran])).toBe("ended");
   });
 });
