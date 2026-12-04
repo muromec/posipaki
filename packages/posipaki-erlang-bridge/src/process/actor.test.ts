@@ -9,7 +9,7 @@ import { makeErlangConnect, makeErlangFactory, makeErlangRef } from "./actor.ts"
 import { makeCluster, nodeRef, type NodeRef, type PidTerm } from "../node/cluster.ts";
 import { startNode, type ErlangNode } from "../node/node.ts";
 import { processAt, type Start } from "./processes.ts";
-import { atom, binary, type Term } from "../etf/terms.ts";
+import { atom, binary, tuple, type Term } from "../etf/terms.ts";
 
 const REF: NodeRef = nodeRef("robot", "192.168.88.20", "actor-test");
 const THEIR_PID: PidTerm = { kind: "pid", node: "robot@192.168.88.20", id: 77, serial: 0, creation: 5 };
@@ -67,7 +67,7 @@ describe("a process on another node, as an actor", () => {
     const peer = await makeErlangRef({ node: REF, process: "relay" }).spawn(undefined);
     actors.push(peer);
 
-    await peer.send({ type: "ETF_RAW", body: atom("hi") });
+    await peer.send({ type: "ETF", value: Symbol.for("hi") });
     await wrote;
 
     expect(sent).toHaveLength(1);
@@ -80,10 +80,21 @@ describe("a process on another node, as an actor", () => {
     const peer = await makeErlangConnect().spawn({ node: REF, process: "watcher" });
     actors.push(peer);
 
-    await peer.send({ type: "ETF_RAW", body: binary(Buffer.from("ping", "utf8")) });
+    await peer.send({ type: "ETF", value: Buffer.from("ping", "utf8") });
     await wrote;
 
     expect(sent.map((one) => one.name)).toEqual(["watcher"]);
+  });
+
+  it("writes a term as it stands when it is given one", async () => {
+    const { sent, wrote } = await serving();
+    const peer = await makeErlangRef({ node: REF, process: "relay" }).spawn(undefined);
+    actors.push(peer);
+
+    await peer.send({ type: "ETF_RAW", body: tuple(atom("hello"), atom("robot")) });
+    await wrote;
+
+    expect(sent[0]?.body).toEqual(tuple(atom("hello"), atom("robot")));
   });
 
   it("stands for the name it was built for", async () => {
