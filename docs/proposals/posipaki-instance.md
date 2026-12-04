@@ -1,99 +1,117 @@
 # posipaki: An Instance, and Named Processes
 
-> **Status**: In design. Decisions taken below; nothing implemented.
+> **Status**: In design. The shape below is agreed and not built.
 
 ## Summary
 
-A **posipaki instance** is the container an application's processes live in: a process registry, and the defaults a
-plugin reads. `setActivePosipaki` makes one current, the way `setActivePinia` does, so a plugin needs no argument.
-Named processes are a registry on the instance, and two plugins put an actor into it.
+A **posipaki instance** is the container a tree of processes lives in: a registry of names, and later the cluster the
+tree speaks to. One is made the first time anything is spawned, so an application that never thinks about instances has
+one anyway.
+
+The running process is handed its instance when it starts, and every fork it makes shares that one. A plugin takes a name
+through the process it runs in, `this.instance.registry`, never through a lookup of what is active.
+
+`createPosipaki` and `setActivePosipaki` exist for one caller: a test's global `beforeEach`, which builds a fresh instance
+so that one case cannot see the names another left.
+
+## The problem
+
+A process is addressed by the handle somebody handed you, or by where it sits in the tree (`root:services:tickets`).
+Both work while the caller and the process are wired together at construction. Neither helps a caller that arrives later
+(a tool, a console, a test), which wants "the router" and has no parent to ask.
+
+The tree's answer is a path, and a path is a position, not a purpose: renaming or moving a process rewrites every string
+that named it. Consumers work around this with tables of their own, a map of running nodes keyed by name, or a
+`root:<name>` module handle. That is the wart: one table, on the instance, with one owner.
+
+## The shape
+
+The registry is its own object and owns the verbs. The instance holds it.
 
 ```ts
-const posipaki = createPosipaki();
-posipaki.register("router", router);     // refused when another process holds the name
-posipaki.whereis("router");              // the handle, or null
-posipaki.registered();                   // ["router"]
-posipaki.unregister("router");           // the name is free; the process lives on
+// registry.ts
+interface Registry {
+  register(name: string, process: AnyProcess): void;
+  whois(name: string): AnyProcess | null;
+  registered(): string[];
+  unregister(name: string): void;
+}
 
-setActivePosipaki(posipaki);             // an application's shortcut; a test builds its own and never calls this
+// instance.ts
+interface PosipakiInstance {
+  readonly registry: Registry;
+  // later: readonly cluster
+}
+
+createPosipaki(): PosipakiInstance;    // builds one; nothing is active
+setActivePosipaki(instance): void;     // a test's global beforeEach: build, then set
+activePosipaki(): PosipakiInstance;    // the current one, made on first call
+
+whois(name: string): AnyProcess | null; // the active instance's registry, for a caller outside any process
 ```
+
+A spawn resolves the instance once. If none is active it makes one and sets it, and the process it starts is handed that
+instance in its context:
+
+```ts
+interface ProcessCtx<…> {
+  readonly instance: PosipakiInstance;
+}
+```
+
+The context is the inner surface, what the running process knows about itself. The handle another process holds
+(`AsyncProcess`) keeps no instance, as it keeps no args.
+
+A fork gives its child the forking process's instance, not whatever is active at that moment. One tree therefore lives in
+one instance, and a test that swaps the instance between two spawns gets two trees in two instances, never one tree split
+across two.
+
+Two plugins put an actor into the registry, both through `this.instance`:
 
 ```ts
 defineActor({ name: "router", plugins: [registerProcess] });          // as `router`
 defineActor({ name: "router", plugins: [registerAs("the-router")] }); // as `the-router`
 ```
 
-## The problem
-
-A process is addressed by the handle somebody handed you, or by where it sits in the tree (`root:services:tickets`).
-Both work while the caller and the process are wired together at construction; neither helps a caller that arrives
-later — a tool, a console, a test — which wants "the router" and has no parent to ask.
-
-The tree's answer is a path, and a path is a *position*, not a purpose: renaming or moving a process rewrites every
-string that named it. Consumers work around this with module-level tables of their own — a map of running nodes keyed by
-name, a `root:<name>` module handle — and that is the wart this proposal removes: one table, on the instance, with one
-owner.
-
-## The shape
-
-`createPosipaki(options?)` answers a `PosipakiInstance`:
-
-```ts
-interface PosipakiInstance {
-  register(name: string, process: AnyProcess): void;
-  whereis(name: string): AnyProcess | null;
-  registered(): string[];
-  unregister(name: string): void;
-}
-```
-
-`setActivePosipaki(instance)` and `getActivePosipaki()` are the pointer a plugin reads. An instance exists whether or
-not it is active; being active is a convenience for an application that has one.
-
-Both plugins are config transforms, as every plugin is:
-
-- `registerProcess` — registers the actor under its `name`, in `setup`.
-- `registerAs(name)` — the same, under a name of the caller's choosing.
-
-Both drop the name in `afterEnd`. A name lives exactly as long as the process that holds it, which is what Erlang's
-`register` means and what a reader will expect.
+`registerProcess` takes the name the definition already carries; `registerAs` takes the caller's. Both register in
+`setup` and free the name in `afterEnd`. A hook runs on the inner surface, so the drop reaches the same instance the
+registration went into.
 
 ## Decisions
 
-1. **The container is the instance, not the module.** Pinia's model: an instance is built by whoever needs one,
-   `setActive` is the application's shortcut, and a test constructs its own and never sets it. That is what keeps a
-   global from leaking between test cases.
-2. **A process holds one name.** Registering it again under another name moves it: the old name goes, the new one
-   stands. `register` on a name another process holds is refused with a sentence, because the caller is at fault and
-   silence would hide it.
-3. **The name dies with the process**, dropped in `afterEnd`. Nothing watches processes for this: the hook is already
-   there, and the same hook serves both plugins.
-4. **`registerProcess` registers under `spec.name`**, the name the definition already carries. A name containing a
-   colon is refused, because a colon is the tree's separator and a name that looks like a path would be read as one.
-5. **The registry is per instance.** Two instances are two namespaces; a process in one is not reachable by name in the
-   other. Nothing is shared between them and nothing is module-level.
+1. **The container is the instance, not the module.** It is made on the first spawn, so having one costs an application
+   nothing. `createPosipaki` and `setActivePosipaki` are the test lever, and a test that skips its `beforeEach` inherits
+   the registry of whatever ran before it.
+2. **The registry owns the verbs; the instance holds the registry.** A caller outside a process reaches it as
+   `activePosipaki().registry`, or with `whois`; a plugin reaches it as `this.instance.registry`.
+3. **The instance is fixed at spawn and shared at fork.** A process registers into the instance it was born in; a fork
+   hands its child the same one.
+4. **A process holds one name.** Registering it again under another name moves it: the old name goes, the new one stands.
+   `register` on a name another process holds is refused with a sentence naming the holder, because the caller is at
+   fault and silence would hide it.
+5. **The name dies with the process**, dropped in `afterEnd`.
+6. **A name containing a colon is refused.** A colon is the tree's separator, and a name that reads as a path would be
+   read as one.
 
 ## What it does not do
 
 - No distribution. A name is local to the instance; mirroring one to a node of another language is a subscriber in the
-  package that speaks that protocol, not a feature here.
+  package that speaks that protocol.
 - No lifecycle. A name starts nothing and stops nothing; it is a lookup that answers a handle.
 - No change to the tree. A path stays what it is; the registry sits beside it.
-- No cross-instance lookup. `whereis` answers from its own instance only.
+- No cross-instance lookup. `whois` answers from the active instance only.
 
 ## Slices
 
-1. `createPosipaki`, the registry and its four verbs, with tests: registration, refusal, the move, the drop on end.
-2. `registerProcess` and `registerAs`, and a case for a plugin with no active instance: it must fail the start with a
-   sentence rather than register nowhere.
-3. The consumer that motivated this: the Erlang package forwards the instance's registrations to its node, so
-   `registerAs("x")` is the only name syntax either side knows.
+1. `createPosipaki`, `setActivePosipaki`, `activePosipaki`, the registry and its four verbs, and `instance` on the process
+   context, resolved at spawn and passed down a fork. Tests: a name answers its process, refusal, the move, a colon
+   refused, a fork sharing its parent's instance, and the first spawn making one.
+2. `registerProcess` and `registerAs`, with the drop in `afterEnd`; a test that a name is gone once its process has ended.
+3. The cluster on the instance, the same way: made with it, reached through `this.instance`, and the Erlang package
+   registers into the node the instance holds.
 
 ## Open
 
-- **One registry per instance, or one per tree?** A tree is a scope already; an instance holding two trees would have
-  either one flat namespace or two.
-- **What else the instance holds.** The registry first, then the cluster and the spawner defaults a plugin reads — the
-  two that would let the Erlang plugin stop taking a node argument.
-- **`whereis` and a mirrored name.** Whether a mirrored registration answers a handle, which is local, or something
-  that names its node as well, which is a different type.
+- **What else the instance holds.** The registry now; the cluster and the spawner defaults after it.
+- **`whois` and a mirrored name.** Whether a registration mirrored to another node answers a handle, which is local, or
+  something that names its node as well, which is a different type.
