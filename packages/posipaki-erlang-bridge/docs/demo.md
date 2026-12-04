@@ -19,7 +19,7 @@ agree on, and no command line carries the value.
 ## A term out, the answer back
 
 ```
-$ bun demo/client.ts
+$ node demo/client.ts
 asking hello_echo on robot@<this host>: "hi"
 hello hi
 ```
@@ -35,7 +35,7 @@ The client is a program built on `demo/cli.ts`, an actor that holds the proxy an
 Node 1 serves an actor under its own name:
 
 ```
-$ bun demo/node.ts --name posipaki@10.0.0.2
+$ node demo/node.ts --name posipaki@10.0.0.2
 posipaki@10.0.0.2 listening on 0.0.0.0:46002
 posipaki@10.0.0.2 serves posipaki and stays up; ^C stops it
   asked: {whois, #remote<watcher@10.0.0.3.10>}

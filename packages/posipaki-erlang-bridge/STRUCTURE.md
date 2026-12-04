@@ -23,7 +23,7 @@
 ## `epmd/` — the port mapper
 
 - `epmd.ts` — the mapper at both ends: where a node listens, and the mapper on this host that nodes register with.
-- `mapper-cli.ts` — that mapper as a program (`posipaki-epmd`, or `bun src/epmd/mapper-cli.ts`). A node with
+- `mapper-cli.ts` — that mapper as a program (`posipaki-epmd`, or `node src/epmd/mapper-cli.ts`). A node with
   `epmd: { start: "auto" }` runs the same `serveEpmd` inside itself; this is the copy that outlives it.
 
 ## `node/` — this side as a node, and the names it goes by

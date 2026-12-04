@@ -9,8 +9,8 @@
  * being told, and `exit` ends it. Nobody here asks a peer to watch this process: a monitor on the name arrives at this
  * node, which resolves it.
  *
- *   bun demo/node.ts                                            # posipaki@<this host>, cookie from ~/.erlang.cookie
- *   bun demo/node.ts --name probe@10.0.0.2
+ *   node demo/node.ts                                           # posipaki@<this host>, cookie from ~/.erlang.cookie
+ *   node demo/node.ts --name probe@10.0.0.2
  *
  * It serves until stopped: ^C is how it ends.
  */
