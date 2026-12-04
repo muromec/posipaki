@@ -15,6 +15,7 @@ import type {
 } from "./types.js";
 import type { ActorDecorated, ActorReflection } from "./hooks.js";
 import type { AnyProcess, AsyncProcess } from "./process.async.js";
+import type { PosipakiInstance } from "./instance.js";
 
 // Internal marker do not use
 export type ActorMessages<M extends Message> = {
@@ -312,6 +313,8 @@ export type ActorContext<
     state: InternalState;
     name: string;
     id: symbol;
+    /** The instance this actor was started in, the same one `ctx.instance` names. */
+    readonly instance: PosipakiInstance;
     /** This actor as a process: the handle another process can be given so that it can
      *  send here.  There is no other way to obtain one — a process is reachable because
      *  somebody holds it, and this is how it hands itself over.  The same object as

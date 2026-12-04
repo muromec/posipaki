@@ -4,6 +4,7 @@
  * @module
  */
 import type { AsyncProcess, AnyProcess } from "./process.async.js";
+import type { PosipakiInstance } from "./instance.js";
 
 // ---- Message -----------------------------------------------------------------
 
@@ -126,6 +127,12 @@ export type ForkSync<ChildArgs, ChildState, ChildIM extends Message, ChildOM ext
 export type ProcessCtx<Args, State, IM extends Message, OM extends Message> = {
   pname: string;
   id: symbol;
+  /**
+   * The instance this process was started in.  Fixed at start and shared with every child it forks:
+   * a fork hands on its parent's instance, never the one that happens to be active at the time, so a
+   * tree lives in one instance.
+   */
+  readonly instance: PosipakiInstance;
   /**
    * This process, as the thing others address: the handle that makes it reachable
    * rather than merely named.  A name and a symbol say who a message came from; only a

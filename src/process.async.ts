@@ -12,6 +12,7 @@ import type {
   ProcessFn,
 } from "./types.js";
 import { asyncify } from "./adapters.js";
+import { activePosipaki, type PosipakiInstance } from "./instance.js";
 
 // ---- types ------------------------------------------------------------------
 
@@ -113,6 +114,9 @@ export class AsyncProcess<
    *  `AnyProcess`. What is stored is what it is — callbacks the process calls with its own messages. */
   private messageSubscribers: Array<MessageCallback<any>> = [];
   id: symbol;
+  /** The instance this process was started in.  A fork hands its own down, so it never re-reads the
+   *  active pointer: a tree lives in one instance however the current one moves. */
+  private pvtInstance!: PosipakiInstance;
   state: State | null;
   /**
    * Why it ended, when it said: what `exit(reason)` was given, or `"stopped"` for a stop it agreed to.  `undefined` for a
@@ -194,13 +198,22 @@ export class AsyncProcess<
    * Kick off the async generator. The first `yield` sets the initial
    * state; for async generators this happens in a microtask.
    */
-  start(arg0: Args, parentName?: string | null, parentId?: symbol | null) {
+  start(
+    arg0: Args,
+    parentName?: string | null,
+    parentId?: symbol | null,
+    instance?: PosipakiInstance,
+  ) {
+    // The instance is a birth fact: a fork passes its own, so only a process started from outside
+    // reads the active one.
+    this.pvtInstance = instance ?? activePosipaki();
     const selfCtx: SenderInfo = { fromName: this.pname, fromId: this.id };
 
     const proc = this;
     const ctx: ProcessCtx<Args, State, InMessage, OutMessage> = {
       pname: this.pname,
       id: this.id,
+      instance: this.pvtInstance,
       self: this,
       parentName: parentName ?? null,
       parentId: parentId ?? null,
@@ -335,7 +348,7 @@ export class AsyncProcess<
     return (args: ChildArgs) => {
       const child = new AsyncProcess<ChildArgs, ChildState, ChildIM, ChildOM, {}>(fn, pname);
       this.adopt(child);
-      child.start(args, this.pname, this.id);
+      child.start(args, this.pname, this.id, this.pvtInstance);
       return child;
     };
   }

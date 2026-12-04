@@ -1,6 +1,7 @@
 # posipaki: An Instance, and Named Processes
 
-> **Status**: In design. The shape below is agreed and not built.
+> **Status**: Slice 1 built 2026-12-04: the instance, made on the first spawn and carried into every fork. The
+> registry, the plugins and the cluster are not built.
 
 ## Summary
 
@@ -103,15 +104,16 @@ registration went into.
 
 ## Slices
 
-1. `createPosipaki`, `setActivePosipaki`, `activePosipaki`, the registry and its four verbs, and `instance` on the process
-   context, resolved at spawn and passed down a fork. Tests: a name answers its process, refusal, the move, a colon
-   refused, a fork sharing its parent's instance, and the first spawn making one.
-2. `registerProcess` and `registerAs`, with the drop in `afterEnd`; a test that a name is gone once its process has ended.
-3. The cluster on the instance, the same way: made with it, reached through `this.instance`, and the Erlang package
-   registers into the node the instance holds.
+1. Built 2026-12-04: the instance itself. `createPosipaki`, `setActivePosipaki`, `activePosipaki`; `ctx.instance`,
+   resolved at the first spawn and handed to every fork. `PosipakiInstance` has no fields yet. The tests are three real
+   actors: a first spawn making an instance that later spawns share, a test's instance standing until it is replaced,
+   and a fork keeping its parent's instance while another is active.
+2. The registry: the four verbs on their own object, held by the instance, reached from a process as
+   `this.instance.registry`.
+3. The plugins: `registerProcess` and `registerAs`, and the name dropped in `afterEnd`.
 
 ## Open
 
-- **What else the instance holds.** The registry now; the cluster and the spawner defaults after it.
+- **What else the instance holds.** The registry next; the cluster and the spawner defaults after it.
 - **`whois` and a mirrored name.** Whether a registration mirrored to another node answers a handle, which is local, or
   something that names its node as well, which is a different type.

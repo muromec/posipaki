@@ -148,6 +148,7 @@ export function defineActor<
         ReflectionMethods & ActorReflection
       > = {
         ctx,
+        instance: ctx.instance,
         // The process itself, as the ctx knows it: the same object this actor is being
         // run as, handed out by an actor that wants to be reached rather than named.
         self: ctx.self as unknown as ActorContext<

@@ -39,6 +39,11 @@ export type {
   HandlerFn,
 } from "./actor-types.js";
 
+// ── instance ──────────────────────────────────────────────────────────────
+
+export { createPosipaki, setActivePosipaki, activePosipaki } from "./instance.js";
+export type { PosipakiInstance } from "./instance.js";
+
 // ── hooks ─────────────────────────────────────────────────────────────────
 
 export { stopPropagation, propagateError, mergeConfigs, chainHook, callHook } from "./hooks.js";
