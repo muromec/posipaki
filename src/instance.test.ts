@@ -5,88 +5,54 @@
 
 import { describe, it, expect } from "vitest";
 import { defineActor, defineMessages } from "./define-actor.js";
-import type { Message } from "./types.js";
 import { activePosipaki, createPosipaki, setActivePosipaki } from "./instance.js";
-import type { PosipakiInstance } from "./instance.js";
 
-/** The instance each process was started in, in the order the processes started. */
-const seen: PosipakiInstance[] = [];
-
-const Idle = defineActor({
+/** An actor that says which instance it was started in, and nothing else. */
+const Where = defineActor({
   outMessages: defineMessages<never>(),
   setup() {
-    seen.push(this.instance);
-    return {};
+    return { instance: this.instance };
   },
   handlers: {},
 });
 
-interface ForkOne extends Message {
-  type: "FORK";
-}
-const Forked = defineMessages<ForkOne>();
-
-const Parent = defineActor({
-  inMessages: Forked,
-  setup() {
-    seen.push(this.instance);
-    return {};
-  },
-  handlers: {
-    async FORK() {
-      await this.fork(Idle, {});
-    },
-  },
-});
-
-/** Waits for a fact the mechanism writes, never for a pause. */
-async function until(what: () => boolean): Promise<void> {
-  for (let i = 0; i < 200 && !what(); i++) {
-    await new Promise((done) => setTimeout(done, 5));
-  }
-  expect(what()).toBe(true);
-}
-
 describe("the instance a process is born in", () => {
   it("is made by the first spawn, and every later spawn shares it", async () => {
     setActivePosipaki(null);
-    seen.length = 0;
 
-    const first = await Idle.spawn({});
-    const second = await Idle.spawn({});
+    const first = await Where.spawn({});
+    const second = await Where.spawn({});
 
-    expect(seen).toHaveLength(2);
-    expect(seen[0]).toBe(seen[1]);
-    expect(activePosipaki()).toBe(seen[0]);
+    expect(first.state!.instance).toBe(second.state!.instance);
+    expect(activePosipaki()).toBe(first.state!.instance);
     await first.stop();
     await second.stop();
   });
 
   it("is the one a test put in place, so a case does not inherit the last one", async () => {
     setActivePosipaki(createPosipaki());
-    seen.length = 0;
-    const before = await Idle.spawn({});
+    const before = await Where.spawn({});
 
     setActivePosipaki(createPosipaki());
-    const after = await Idle.spawn({});
+    const after = await Where.spawn({});
 
-    expect(seen[0]).not.toBe(seen[1]);
+    expect(before.state!.instance).not.toBe(after.state!.instance);
+    expect(after.state!.instance).toBe(activePosipaki());
     await before.stop();
     await after.stop();
   });
 
   it("is the parent's at a fork, whatever is active by then", async () => {
     setActivePosipaki(createPosipaki());
-    seen.length = 0;
-    const parent = await Parent.spawn({});
-    const parentsInstance = seen[0];
+    const parent = await Where.spawn({});
+    const parentsInstance = parent.state!.instance;
 
     setActivePosipaki(createPosipaki());
-    parent.send({ type: "FORK" });
-    await until(() => seen.length === 2);
+    const child = await Where.spawnAsChild(parent, {});
+    await child.ready();
 
-    expect(seen[1]).toBe(parentsInstance);
-    expect(seen[1]).not.toBe(activePosipaki());
+    expect(child.state!.instance).toBe(parentsInstance);
+    expect(child.state!.instance).not.toBe(activePosipaki());
     await parent.stop();
   });
 });
