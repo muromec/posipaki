@@ -11,16 +11,15 @@ import { nameOf, shortHost } from "./settings.ts";
 describe("parseArgs", () => {
   it("answers the defaults when it is given nothing", () => {
     expect(parseArgs([])).toEqual({
-      node: { cluster: "default", node: "robot", host: shortHost() },
+      node: { node: "robot", host: shortHost() },
       to: "hello_echo",
-      self: nameOf(),
+      name: nameOf(),
     });
   });
 
   it("takes a short node name on this host, or a whole one", () => {
-    expect(parseArgs(["--to-node", "probe"]).node).toEqual({ cluster: "default", node: "probe", host: shortHost() });
+    expect(parseArgs(["--to-node", "probe"]).node).toEqual({ node: "probe", host: shortHost() });
     expect(parseArgs(["--to-node", "probe@10.0.0.2"]).node).toEqual({
-      cluster: "default",
       node: "probe",
       host: "10.0.0.2",
     });

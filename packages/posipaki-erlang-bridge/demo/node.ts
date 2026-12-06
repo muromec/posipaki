@@ -15,7 +15,7 @@
  * It serves until stopped: ^C is how it ends.
  */
 
-import { makeCluster } from "../src/node/cluster.ts";
+
 import { startNode } from "../src/node/node.ts";
 import { erlangFunctions, startRpc } from "../src/rpc/rex.ts";
 import { Answerer } from "./answerer.ts";
@@ -39,15 +39,15 @@ function localPart(name: string): string {
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
-  const self = nameOf(flag(argv, "name"));
+  const name = nameOf(flag(argv, "name"));
   const cookie = cookieOf();
   const host = flag(argv, "host") ?? "0.0.0.0";
   const port = Number(flag(argv, "port") ?? "0");
-  const served = localPart(self);
+  const served = localPart(name);
 
   // Nobody has to set a mapper up first: this node answers on its own host when none does.
-  makeCluster({ epmd: { start: "auto" } });
-  const node = await startNode({ self, cookie, host, port });
+
+  const node = await startNode({ name, cookie, host, port, epmd: { start: "auto" } });
   // One process, served under this node's name and addressable by its pid: what a peer addresses arrives there.
   const answerer = await Answerer.spawn([]);
   node.registerProcess(served, answerer);
@@ -55,8 +55,8 @@ async function main(): Promise<void> {
   node.exportSpawn("answerer:start/0", Answerer);
   // Optional: the calls `rpc:call` makes about this node, and nothing else.
   await startRpc(node, erlangFunctions(node));
-  console.log(`${self} listening on ${host}:${node.port}`);
-  console.error(`${self} serves ${served} and stays up; ^C stops it`);
+  console.log(`${name} listening on ${host}:${node.port}`);
+  console.error(`${name} serves ${served} and stays up; ^C stops it`);
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => {

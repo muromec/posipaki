@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { defineActor, defineMessages } from "posipaki";
 
-import { makeCluster, nodeRef } from "../node/cluster.ts";
+import { nodeRef } from "../node/refs.ts";
 import { startNode, type ErlangNode } from "../node/node.ts";
 import { atom, binary, integer, tuple } from "../etf/terms.ts";
 import { processTerm, show, type VisibleTerm } from "../process/processes.ts";
@@ -54,28 +54,25 @@ const Listener = defineActor({
 /** Two nodes with a connection between them: `served` answers, `caller` asks. */
 async function pair(): Promise<{ served: ErlangNode; caller: ErlangNode }> {
   clusters += 1;
-  makeCluster({ name: `served-${clusters}` });
   const served = await startNode({
-    clusterName: `served-${clusters}`,
-    self: `served-${clusters}@127.0.0.1`,
+    name: `served-${clusters}@127.0.0.1`,
     cookie: COOKIE,
     register: false,
     host: "127.0.0.1",
     port: 0,
   });
-  makeCluster({ name: `caller-${clusters}`, locate: async () => served.port });
   const caller = await startNode({
-    clusterName: `caller-${clusters}`,
-    self: `caller-${clusters}@127.0.0.1`,
+    name: `caller-${clusters}@127.0.0.1`,
     cookie: COOKIE,
     register: false,
     host: "127.0.0.1",
     port: 0,
   });
+  // The caller finds the served node at the port it actually listens on: its own answer, not a mapper's.
+  caller.locate = async () => served.port;
   running.push(() => caller.close(), () => served.close());
   return { served, caller };
 }
-
 describe("a factory a node exports", () => {
   it("starts the definition for a peer, answers its pid, and the process writes to a pid of the caller", async () => {
     const { served, caller } = await pair();

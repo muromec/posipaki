@@ -16,8 +16,6 @@ import type { Channel } from "posipaki/port";
 import { socketChannel } from "posipaki/port/node";
 
 import {
-  clusterNamed,
-  DEFAULT_CLUSTER,
   nodeName,
   refFromName,
   refOf,
@@ -25,7 +23,7 @@ import {
   type PidTerm,
   type ProcessHandle,
   type Watch,
-} from "./cluster.ts";
+} from "./refs.ts";
 import { open, type Connection } from "../connection/connection.ts";
 import type { Control } from "../connection/control.ts";
 import {
@@ -93,16 +91,17 @@ const EPMD_PORT = 4369;
 
 export interface NodeOptions {
   /** The name this node answers to on the wire, `name@host`: what every pid it mints carries. */
-  /**
-   * The cluster this node is bound to, by name. Default `default`, which needs nothing configured.
-   *
-   * A cluster is a way of finding nodes — where another node is looked up, what is done about the mapper on this host — and
-   * `makeCluster` installs one under its name for the nodes bound to it.
-   */
-  readonly clusterName?: string;
-  readonly self: string;
+  readonly name: string;
   /** The cookie a handshake proves, both ways. */
   readonly cookie: string;
+  /**
+   * What this runtime does about the mapper on this host.
+   *
+   * `start: "never"` (the default) requires a mapper that already answers, which is a host with a real epmd on it.
+   * `"auto"` serves one when none does, which is what a host running only this runtime needs. `port` is the mapper's,
+   * 4369 unless a caller names another.
+   */
+  readonly epmd?: { readonly port?: number; readonly start?: "auto" | "never" };
   /** The incarnation every pid this node mints carries, so two runs of one name are told apart. Default: 32 bits drawn. */
   readonly creation?: number;
   /** The flags this node offers in a handshake. Default: the mandatory set. */
@@ -187,23 +186,28 @@ export interface ErlangNode {
    * promise more than it keeps.
    */
   pidOf(process: AnyProcess): PidTerm;
+  /**
+   * Where a node listens, asked of the node itself.
+   *
+   * The default asks the mapper at `ref.host`; a runtime that finds nodes another way — a fixed port, a directory of its
+   * own — replaces this one function, which is why it is here and not in the options a node is started with.
+   */
+  locate(ref: NodeRef): Promise<number>;
   /** The process a pid names here, or null for a pid this node does not serve. */
   processOf(pid: PidTerm): AnyProcess | null;
   close(): Promise<void>;
 }
 
 /** Starts a node: it listens, registers its name where it is told, serves what it is given, and connects to the rest. */
-export async function startNode(options: NodeOptions): Promise<ErlangNode> {
-  const cluster = clusterNamed(options.clusterName);
+export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
   // One node per name: two of them would mint the same pids and answer for each other's processes.
-  if (running.has(cluster.name)) throw new Error(`the cluster ${cluster.name} already runs a node`);
+  if (running.has(launch.name)) throw new Error(`the node ${launch.name} is already running`);
 
-  const self = options.self;
-  const cookie = options.cookie;
-  const creation = options.creation ?? drawCreation();
-  const flags = options.flags;
-  const connectMs = options.connectMs;
-  const register = options.register ?? true;
+  const cookie = launch.cookie;
+  const creation = launch.creation ?? drawCreation();
+  const flags = launch.flags;
+  const connectMs = launch.connectMs;
+  const register = launch.register ?? true;
 
   const byName = new Map<string, AnyProcess>();
   const byId = new Map<symbol, AnyProcess>();
@@ -228,7 +232,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
 
   /** Sends a control message about a process of this node to the node that holds `pid`. */
   const controlTo = async (pid: PidTerm, said: Control): Promise<void> => {
-    const messages = await channel(refOf(pid, cluster.name));
+    const messages = await channel(refOf(pid));
     await messages.send({ kind: "message", control: said, payload: null });
   };
 
@@ -258,7 +262,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       .catch((error: unknown) => {
         // The wire went first: the node is not there to be told, and a second complaint about it is noise.
         console.error(
-          `erlang-node: ${self} could not say why a process ended: ${
+          `erlang-node: ${launch.name} could not say why a process ended: ${
             error instanceof Error ? error.message : String(error)
           }`,
         );
@@ -270,7 +274,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   /** Records a watch another node set, or answers `noproc` when the address names nobody here. */
   const startWatch = (messages: Channel<WireMessage>, from: Term, to: Term, ref: Term): void => {
     if (ref.kind !== "ref" || from.kind !== "pid") {
-      console.error(`erlang-node: ${self} was asked to watch without a ref to answer by: ${render(ref)}`);
+      console.error(`erlang-node: ${launch.name} was asked to watch without a ref to answer by: ${render(ref)}`);
       return;
     }
     const process = to.kind === "atom" ? (byName.get(to.name) ?? null) : byPid(to);
@@ -331,7 +335,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       if (control.reason.kind === "atom" && control.reason.name === "normal") return;
       const process = byPid(control.to);
       if (process === null) {
-        console.error(`erlang-node: ${self} was told a linked process ended, and serves no ${render(control.to)}`);
+        console.error(`erlang-node: ${launch.name} was told a linked process ended, and serves no ${render(control.to)}`);
         return;
       }
       void process.stop();
@@ -340,7 +344,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     if (control.kind === "spawn") {
       // A start another node asked for: the definition is this node's to find, and the answer is a pid it serves or the word.
       void answerStart(messages, control, said.payload).catch((failure: unknown) => {
-        console.error(`erlang-node: ${self} could not answer a start: ${failure instanceof Error ? failure.message : String(failure)}`);
+        console.error(`erlang-node: ${launch.name} could not answer a start: ${failure instanceof Error ? failure.message : String(failure)}`);
       });
       return;
     }
@@ -357,7 +361,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       }
       // erts drops a message for a name nobody answers without a word. This side says it once and keeps the
       // connection: another node's bookkeeping is not a reason to fail a wire.
-      console.error(`erlang-node: ${self} was addressed ${described(control)}, which serves nobody here`);
+      console.error(`erlang-node: ${launch.name} was addressed ${described(control)}, which serves nobody here`);
       return;
     }
     const term: VisibleTerm = fromWire(said.payload ?? atom(""), {
@@ -418,7 +422,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   const registerProcess = (name: string, process: AnyProcess, options: { raw?: boolean } = {}): void => {
     const known = byName.get(name);
     if (known !== undefined && known.id !== process.id) {
-      throw new Error(`${self} already serves ${name} with ${known.pname}`);
+      throw new Error(`${launch.name} already serves ${name} with ${known.pname}`);
     }
     byName.set(name, process);
     if (options.raw === true) rawOnly.add(process.id);
@@ -514,12 +518,9 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   // A node of another runtime is named, never held: a reference turns into a connection the first time it is used, and
   // what this side remembers about another node is that table and nothing else.
 
-  /** What asks a node where it listens: the cluster's own answer, or the mapper at its host. */
-  const locate =
-    cluster.locate ??
-    (async (ref: NodeRef): Promise<number> => {
-      return epmdPort(await socketChannel({ host: ref.host, port: EPMD_PORT }), { host: ref.host, name: ref.node });
-    });
+  /** What asks a node where it listens: the mapper at its host, unless the node was given another answer. */
+  let locate = async (ref: NodeRef): Promise<number> =>
+    epmdPort(await socketChannel({ host: ref.host, port: EPMD_PORT }), { host: ref.host, name: ref.node });
 
   /** The mapper this runtime started for its own host, when the policy said to: it is this process's to close. */
   let ownMapper: Mapper | null = null;
@@ -531,8 +532,8 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
    * processes come and go, losing it is the normal case.
    */
   const joinMapper = async (ref: NodeRef, port: number): Promise<Registration> => {
-    const mapperPort = cluster.epmd?.port ?? EPMD_PORT;
-    if (cluster.epmd?.start === "auto" && !(await mapperAnswers(ref.host, mapperPort))) {
+    const mapperPort = launch.epmd?.port ?? EPMD_PORT;
+    if (launch.epmd?.start === "auto" && !(await mapperAnswers(ref.host, mapperPort))) {
       try {
         ownMapper = await serveEpmd(mapperPort);
       } catch (error) {
@@ -554,7 +555,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     const key = nodeName(ref);
     const known = connections.get(key);
     if (known !== undefined) return known;
-    if (key === self) {
+    if (key === launch.name) {
       return Promise.reject(new Error(`${key} is this side's own name: a pid on it is not sent over a wire`));
     }
     const made = (async () => {
@@ -563,7 +564,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
         host: ref.host,
         node: ref.node,
         cookie,
-        self,
+        name: launch.name,
         creation,
         ...(flags === undefined ? {} : { flags }),
         ...(connectMs === undefined ? {} : { timeoutMs: connectMs }),
@@ -593,7 +594,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
 
   /** One term to a process of another node. `{2, '', To}` carries no sender, so a stale incarnation is all to refuse. */
   const sendTo = async (pid: PidTerm, payload: Term): Promise<void> => {
-    const where = await connection(refOf(pid, cluster.name));
+    const where = await connection(refOf(pid));
     if (where.peer.creation !== pid.creation) {
       throw new Error(
         `${pid.node} answers as incarnation ${where.peer.creation}, and this pid was minted by ${pid.creation}: ` +
@@ -612,7 +613,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   const addressFor = (handle: ProcessHandle): PidTerm => {
     const known = pids.get(handle.id);
     if (known !== undefined) return known;
-    const minted: PidTerm = { kind: "pid", node: self, id: nextId++, serial: 0, creation: creation };
+    const minted: PidTerm = { kind: "pid", node: launch.name, id: nextId++, serial: 0, creation: creation };
     pids.set(handle.id, minted);
     owners.set(minted.id, handle);
     return minted;
@@ -631,7 +632,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
 
   /** The process a pid of this node names, or null for a pid of another node or another incarnation. */
   const holderOf = (pid: PidTerm): ProcessHandle | null => {
-    if (pid.node !== self || pid.creation !== creation) return null;
+    if (pid.node !== launch.name || pid.creation !== creation) return null;
     return owners.get(pid.id) ?? null;
   };
 
@@ -666,7 +667,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   const watchOver = async (to: Term, ref: NodeRef): Promise<Watch> => {
     const where = await connection(ref);
     const watcher = addressFor({ pname: `watch:${nextRef}`, id: Symbol("watch") });
-    const minted = reference(self, creation, [nextRef, 0, 0, 0]);
+    const minted = reference(launch.name, creation, [nextRef, 0, 0, 0]);
     nextRef += 1;
     const key = minted.bytes.toString("hex");
     const ended = new Promise<Term>((resolve) => watching.set(key, { resolve, messages: where.messages }));
@@ -785,7 +786,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   const startOn = async (ref: NodeRef, call: Start): Promise<ErlangProcess> => {
     const where = await connection(ref);
     const from = addressFor({ pname: `spawn:${nextRef}`, id: Symbol("spawn") });
-    const minted = reference(self, creation, [nextRef, 0, 0, 0]);
+    const minted = reference(launch.name, creation, [nextRef, 0, 0, 0]);
     nextRef += 1;
     const started = new Promise<PidTerm>((resolve, reject) => {
       starting.set(minted.bytes.toString("hex"), { resolve, reject, messages: where.messages });
@@ -842,7 +843,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   /** Links a process this node serves to one over there: whichever ends first takes the other with it. */
   const linkFrom = async (from: PidTerm, to: PidTerm): Promise<void> => {
     const process = byPid(from);
-    if (process === null) throw new Error(`${self} serves no ${render(from)}, so nothing here can be linked`);
+    if (process === null) throw new Error(`${launch.name} serves no ${render(from)}, so nothing here can be linked`);
     linkTo(process, to);
     await controlTo(to, { kind: "link", from: pidFor(process), to });
   };
@@ -850,7 +851,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
 
   /** Says a connection another node opened is how a pid on that node is answered, so this side sends over it, not a second. */
   const adopt = (peer: Peer, messages: Channel<WireMessage>): void => {
-    const ref = refOf({ kind: "pid", node: peer.name, id: 0, serial: 0, creation: peer.creation }, cluster.name);
+    const ref = refOf({ kind: "pid", node: peer.name, id: 0, serial: 0, creation: peer.creation });
     connections.set(nodeName(ref), Promise.resolve({ messages, peer }));
     connections.set(peer.name, Promise.resolve({ messages, peer }));
     // A watch this side sets is answered on whichever wire it went over, an arrived connection included.
@@ -876,11 +877,11 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
   };
   const listener: Listener = await listen(
     {
-      self,
+      name: launch.name,
       cookie,
       creation,
-      ...(options.host === undefined ? {} : { host: options.host }),
-      ...(options.port === undefined ? {} : { port: options.port }),
+      ...(launch.host === undefined ? {} : { host: launch.host }),
+      ...(launch.port === undefined ? {} : { port: launch.port }),
       ...(flags === undefined ? {} : { flags }),
     },
     {
@@ -892,23 +893,30 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
         attach(messages);
       },
       onRefused(error) {
-        console.error(`erlang-node: ${self} refused a connection: ${error.message}`);
+        console.error(`erlang-node: ${launch.name} refused a connection: ${error.message}`);
       },
     },
   );
 
   let registration: Registration | null = null;
   try {
-    registration = register ? await joinMapper(refFromName(self, cluster.name), listener.port) : null;
+    registration = register ? await joinMapper(refFromName(launch.name), listener.port) : null;
   } catch (error) {
     await listener.close();
     throw error;
   }
 
   const made: ErlangNode = {
-    name: self,
+    name: launch.name,
     creation,
     port: listener.port,
+    // The answer may be replaced by whoever started this node: `locate` reads what is there when a connection is made.
+    get locate() {
+      return locate;
+    },
+    set locate(answer: (ref: NodeRef) => Promise<number>) {
+      locate = answer;
+    },
     registerProcess,
     exportSpawn,
     pids: servedPids,
@@ -918,7 +926,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     channel,
     send: sendTo,
     sendReg,
-    watch: (pid: PidTerm) => watchOver(pid, refOf(pid, cluster.name)),
+    watch: (pid: PidTerm) => watchOver(pid, refOf(pid)),
     watchName: (ref: NodeRef, name: string) => watchOver(atom(name), ref),
     spawn: startOn,
     rpc,
@@ -934,7 +942,7 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
     },
     async close(): Promise<void> {
       // By name first: nothing new is started against a node that is going.
-      forgetNode(cluster.name);
+      forgetNode(launch.name);
       await registration?.close();
       for (const stop of reading.values()) stop();
       reading.clear();
@@ -949,8 +957,10 @@ export async function startNode(options: NodeOptions): Promise<ErlangNode> {
       await listener.close();
     },
   };
-  // Registered by name, so an actor given a cluster name finds this node rather than a connection table.
-  installNode(made, cluster.name);
+  // Registered by name, so whoever was given the node's name finds the node rather than a connection table.
+  installNode(made);
+  // Registered by name, so whoever was given the node's name finds the node rather than a connection table.
+  installNode(made);
   return made;
 }
 
@@ -1023,23 +1033,38 @@ function spawnNameOf(call: Term): { module: string; function: string; arity: num
 
 
 
-/** The nodes this runtime runs, by the cluster name their configuration carries: what an actor resolves by name. */
+
+/** The nodes this runtime runs, by the name each answers to: what something that was given a name finds. */
 const running = new Map<string, ErlangNode>();
 
-/** Says a node is running, so an actor that was given its name can find it. */
-export function installNode(node: ErlangNode, cluster: string = DEFAULT_CLUSTER): void {
-  running.set(cluster, node);
+/** Says a node is running, so whoever was given its name can find it. */
+export function installNode(node: ErlangNode): void {
+  running.set(node.name, node);
 }
 
-/** The node running under a cluster name, or a sentence saying which ones there are. */
-export function nodeNamed(cluster: string = DEFAULT_CLUSTER): ErlangNode {
-  const found = running.get(cluster);
-  if (found !== undefined) return found;
+/**
+ * The running node, by name — or the only one, when a caller names none.
+ *
+ * A runtime with two nodes has no answer to "the node", so it says which ones there are instead of picking one.
+ */
+export function nodeNamed(name?: string): ErlangNode {
+  if (name !== undefined) {
+    const found = running.get(name);
+    if (found !== undefined) return found;
+    const known = [...running.keys()].join(", ");
+    throw new Error(`there is no node running as ${name}: this runtime has ${known === "" ? "none" : known}`);
+  }
+  const [only] = [...running.values()];
+  if (only !== undefined && running.size === 1) return only;
   const known = [...running.keys()].join(", ");
-  throw new Error(`there is no node running as ${cluster}: this runtime has ${known === "" ? "none" : known}`);
+  throw new Error(
+    running.size === 0
+      ? "this runtime runs no node: start one, or name the node you mean"
+      : `this runtime runs ${running.size} nodes (${known}): name the one you mean`,
+  );
 }
 
-/** Forgets a node by name: what a runtime does when it shuts one down. */
-export function forgetNode(cluster: string = DEFAULT_CLUSTER): void {
-  running.delete(cluster);
+/** Forgets a node: what a runtime does when it shuts one down. */
+export function forgetNode(name: string): void {
+  running.delete(name);
 }

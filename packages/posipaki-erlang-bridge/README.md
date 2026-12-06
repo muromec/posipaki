@@ -61,7 +61,7 @@ separate: it registers `rex` and exports `erpc:execute_call/4`, which is what a 
 | `FEATURES.md` | what this can do, and what it cannot |
 | `ETF_TERMS.md` | values, terms, and the helpers that build them |
 | `docs/demo.md` | the walkthrough against a real Erlang node, both directions |
-| `docs/api.md` | the surfaces: cluster, node, and the actor level |
+| `docs/api.md` | the surfaces: the config, the node, and the actor level |
 | `STRUCTURE.md` | the five folders, file by file |
 | `docs/remote-seam.md` | how this fits posipaki's remote layer |
 

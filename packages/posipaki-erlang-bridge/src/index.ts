@@ -59,20 +59,15 @@ export { connect, open, type Connection, type ConnectionOptions } from "./connec
 export { listen, type Listener, type ListenerHandlers, type ListenOptions } from "./connection/listen.ts";
 
 export {
-  DEFAULT_CLUSTER,
-  clusterNamed,
-  makeCluster,
   nodeName,
   nodeRef,
   refFromName,
   refOf,
-  type Cluster,
-  type ClusterOptions,
   type NodeRef,
   type PidTerm,
   type ProcessHandle,
   type Watch,
-} from "./node/cluster.ts";
+} from "./node/refs.ts";
 
 export {
   fromWire,

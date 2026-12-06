@@ -6,12 +6,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { makeErlangConnect, makeErlangFactory, makeErlangRef } from "./actor.ts";
-import { makeCluster, nodeRef, type NodeRef, type PidTerm } from "../node/cluster.ts";
+import { nodeRef, type NodeRef, type PidTerm } from "../node/refs.ts";
 import { startNode, type ErlangNode } from "../node/node.ts";
 import { processAt, type Start } from "./processes.ts";
 import { atom, binary, tuple, type Term } from "../etf/terms.ts";
 
-const REF: NodeRef = nodeRef("robot", "192.168.88.20", "actor-test");
+const REF: NodeRef = nodeRef("robot", "192.168.88.20");
 const THEIR_PID: PidTerm = { kind: "pid", node: "robot@192.168.88.20", id: 77, serial: 0, creation: 5 };
 
 const nodes: ErlangNode[] = [];
@@ -38,8 +38,7 @@ async function serving(ending: Promise<Term> = new Promise(() => undefined)) {
     seenSpawn = resolve;
   });
   const erlang = await startNode({
-    clusterName: REF.cluster,
-    self: "probe@192.168.88.27",
+    name: "probe@192.168.88.27",
     cookie: "probe",
     register: false,
     host: "127.0.0.1",

@@ -6,7 +6,7 @@
 import { defineActor, defineMessages } from "posipaki";
 
 import { makeErlangRef } from "../src/process/actor.ts";
-import { nodeName, type NodeRef } from "../src/node/cluster.ts";
+import { nodeName, type NodeRef } from "../src/node/refs.ts";
 import type { EtfValue } from "../src/node/node.ts";
 import { show } from "../src/process/processes.ts";
 

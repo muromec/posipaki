@@ -1,25 +1,24 @@
 # The surfaces, and the two levels
 
-Status: built. A cluster is where nodes are found, a node is the surface, both directions of the protocol
-live in the node, and the actor level above it is three makers over one body. Every rule below is the protocol's own,
-measured against a live node.
+Status: built. Three layers: the node and the terms (low), the config a runtime states about its node (fancy), and the
+actors over both. Every rule below is the protocol's own, measured against a live node.
 
 ## The division
 
-- **cluster** — where its nodes are found, under the name a node is bound to it by: `name`, `locate`, `epmd`. It holds no
-  connection and no table.
-- **node** — the surface: what it is (`self`, `cookie`, `creation`, `flags`, `register`, `connectMs`), then the listener,
-  the connections to other nodes, the registration with the mapper at its host, pid translation, the monitors in both
-  directions, the links, the names it serves, and the starts it asks for.
+- **low level** — `startNode` and what it answers: the listener, the connections to other nodes, the registration with
+  the mapper at its host, pid translation, the monitors in both directions, the links, the names it serves, the starts it
+  asks for, and `locate` (where a node is, asked of the node itself). It knows no posipaki instance and no actor.
+- **config** — `posipaki-erlang-bridge/config`: what a run states about its node (`ErlangConfig`, where `"auto"` is a
+  value), the same settled (`ErlangLaunch`), and the accessors a run reaches them by. It knows the instance and the low
+  level, and no actor.
+- **actors** — `makeErlangRef`, `makeErlangConnect`, `makeErlangFactory` and the served-process side: they take a node
+  and speak to it.
 
-A cluster without a node is configuration nobody runs: no node, no pids, no addresses. A client that does not want to be
-found starts a node with `register: false` and a port the OS picks.
+A node nobody can find is a legitimate node: `startNode({ register: false })` and a port the OS picks.
 
-A node is bound to a cluster by name: `startNode({ clusterName: "default", self, cookie, … })`. `makeCluster` is for the
-runtime that needs one — it installs the cluster under its name, and every node started with that name uses its `locate`
-and its mapper policy. A name nothing was installed under is the defaults: the mapper at each node's own host.
-
-## Two levels, one vocabulary
+A node is started from what a run states: `startNode({ name, cookie, epmd?, … })`. The name is a joined one,
+`posipaki@host`, and the mapper policy is the node's own: `epmd: { start: "auto" }` serves a mapper here when none
+answers.
 
 The node speaks the protocol's words: pids, names, terms. The application speaks posipaki's: process handles.
 
@@ -95,8 +94,9 @@ const pid = await node.rpc(ref, { module: "erlang", function: "whereis", args: [
 ## What this deletes
 
 `ServedProcess` (a hand-written mirror of posipaki's `AnyProcess`), `ErlangProxy`, `RemoteProcess`, `proxyOf` and its
-`SEND`, and the cluster's copy of a node's identity: `self`, `cookie`, `creation`, `flags` and `announce`. `announce` is
-`register` on the node, and `creation` is drawn by `startNode` and answered on the handle.
+`SEND`, and the cluster: `Cluster`, `ClusterOptions`, `makeCluster`, `clusterNamed` and the `cluster` field of a
+`NodeRef`. A cluster was configuration with a name and a `locate` function in it; the name is the node's, `locate` is a
+method of the node, and what is left of the settings is the config entry's.
 
 ## Open
 

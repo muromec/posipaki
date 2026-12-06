@@ -23,7 +23,7 @@ export interface HandshakePorts {
 
 export interface HandshakeOptions {
   /** The name this side claims: `name@host`, with no dot in the host for a short-name node. */
-  readonly self: string;
+  readonly name: string;
   readonly cookie: string;
   /** Bits 32-63 and 0-31 of the flags word this side offers, in the order the wire writes them. */
   readonly flags: readonly [high: number, low: number];
@@ -61,7 +61,7 @@ export async function initiate(ports: HandshakePorts, options: HandshakeOptions)
     kind: "name",
     flags: options.flags,
     creation: options.creation,
-    name: options.self,
+    name: options.name,
   });
 
   // A node may answer with more than one status — `alive` asks this side to say whether it takes the connection
@@ -138,7 +138,7 @@ export async function accept(ports: HandshakePorts, options: HandshakeOptions): 
     flags: options.flags,
     challenge: ours,
     creation: options.creation,
-    name: options.self,
+    name: options.name,
   });
 
   const reply = await heard.next(options.timeoutMs, "no answer to our challenge");

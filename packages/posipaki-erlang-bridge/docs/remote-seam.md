@@ -48,7 +48,7 @@ value of the node that minted it. A name is an atom registered on that node.
    cross — a function, a promise, a class instance — must be refused with a sentence rather than flattened.
 2. **A root.** `$init` says which definition a connection serves, and spawns it with the arguments it carries. A node has
    no such thing. `node.serve(name, process)` is half of it: a name answers for a process this side runs. The other half
-   is a name that answers "spawn this definition with these arguments" and hands back a pid. `cluster.spawn` is the
+   is a name that answers "spawn this definition with these arguments" and hands back a pid. `node.spawn` is the
    Erlang half of that: `{29, Ref, From, GroupLeader, {Module, Function, Arity}, Options}` with the arguments as the
    message after it, answered by `{31, Ref, To, Flags, Result}`. It starts a BEAM function on an Erlang node; a node of
    this side answers the same request from a table its runtime fills, `node.exportSpawn("module:function/arity",
@@ -77,5 +77,5 @@ value of the node that minted it. A name is an atom registered on that node.
 ## The next slice
 
 The registry that spawns a definition by name, the `{Type, Map}` message mapping, and the call convention — in that
-order, each with its own tests, each its own file. A watch this side sets comes last: `cluster` has a `send` for a pid
+order, each with its own tests, each its own file. A watch this side sets comes last: the node has a `send` for a pid
 and nothing for watching one.

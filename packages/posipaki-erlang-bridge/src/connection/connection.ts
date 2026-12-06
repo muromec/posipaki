@@ -27,7 +27,7 @@ export interface ConnectionOptions {
   readonly node: string;
   readonly cookie: string;
   /** The name this side claims. Default `posipaki@<host>`, which is short enough for a `-sname` node. */
-  readonly self?: string;
+  readonly name?: string;
   /** Bits 32-63 and 0-31 of the flags word this side offers, in the order the wire writes them. */
   readonly flags?: readonly [high: number, low: number];
   /** This node's incarnation. The caller keeps it: every pid it writes afterwards has to carry the same value. */
@@ -59,7 +59,7 @@ export async function open(port: number, options: ConnectionOptions): Promise<Co
   const peer = await initiate(
     { frames, messages },
     {
-      self: options.self ?? `posipaki@${options.host}`,
+      name: options.name ?? `posipaki@${options.host}`,
       cookie: options.cookie,
       flags: options.flags ?? MANDATORY_FLAGS,
       creation: options.creation,

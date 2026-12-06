@@ -6,7 +6,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { defineActor, defineMessages, type AnyProcess } from "posipaki";
 
-import { makeCluster, nodeRef } from "../node/cluster.ts";
+import { nodeRef } from "../node/refs.ts";
 import { startNode, type ErlangNode } from "../node/node.ts";
 import {
   fromWire,
@@ -104,8 +104,7 @@ describe("a process of another node", () => {
   async function recording() {
     const called: string[] = [];
     const erlang = await startNode({
-      clusterName: "test",
-      self: "probe@192.168.88.27",
+      name: "probe@192.168.88.27",
       cookie: "probe",
       register: false,
       host: "127.0.0.1",

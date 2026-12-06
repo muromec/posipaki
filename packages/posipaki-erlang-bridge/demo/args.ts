@@ -3,7 +3,7 @@
 // Two flags and nothing else. A flag this program does not have is refused by name, and so is a word that is not a flag:
 // a typo that is ignored is a run that did something other than what was asked.
 
-import { nodeRef, type NodeRef } from "../src/node/cluster.ts";
+import { nodeRef, type NodeRef } from "../src/node/refs.ts";
 import { nameOf, shortHost } from "./settings.ts";
 
 export interface Options {
@@ -12,7 +12,7 @@ export interface Options {
   /** The name to send to on that node. */
   readonly to: string;
   /** The node name this side claims. */
-  readonly self: string;
+  readonly name: string;
 }
 
 /** The flags this program has. */
@@ -43,6 +43,6 @@ export function parseArgs(argv: string[]): Options {
   return {
     node: refOf(flags["to-node"] ?? "robot"),
     to: flags.to ?? "hello_echo",
-    self: nameOf(),
+    name: nameOf(),
   };
 }

@@ -36,7 +36,7 @@ async function node(): Promise<{ listener: Listener; peers: Peer[]; refused: str
     turnedAway = resolve;
   });
   const listener = await listen(
-    { self: "posipaki@127.0.0.1", cookie: COOKIE, creation: 99, timeoutMs: 2_000 },
+    { name: "posipaki@127.0.0.1", cookie: COOKIE, creation: 99, timeoutMs: 2_000 },
     {
       onConnection(peer: Peer, messages: Channel<WireMessage>) {
         peers.push(peer);
@@ -62,7 +62,7 @@ describe("listen", () => {
       host: "127.0.0.1",
       node: "posipaki",
       cookie: COOKIE,
-      self: "probe@127.0.0.1",
+      name: "probe@127.0.0.1",
       creation: 7,
       timeoutMs: 2_000,
     });
@@ -85,7 +85,7 @@ describe("listen", () => {
         host: "127.0.0.1",
         node: "posipaki",
         cookie: "another cookie",
-        self: "probe@127.0.0.1",
+        name: "probe@127.0.0.1",
         creation: 7,
         timeoutMs: 400,
       }),

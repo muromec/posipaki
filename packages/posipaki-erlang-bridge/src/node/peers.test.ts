@@ -12,7 +12,7 @@ import { createServer } from "node:net";
 import type { Channel } from "posipaki/port";
 import { socketChannel } from "posipaki/port/node";
 
-import { makeCluster, nodeRef, refOf } from "./cluster.ts";
+import { nodeRef, refOf } from "./refs.ts";
 import { epmdPort, mapperAnswers, serveEpmd, type Mapper } from "../epmd/epmd.ts";
 import type { Peer } from "../connection/handshake.ts";
 import { listen, type Listener } from "../connection/listen.ts";
@@ -23,7 +23,6 @@ import { atom, binary, integer, list, pid as pidTerm, tuple, type Term } from ".
 const COOKIE = "pocookie";
 const PEER = "peer@127.0.0.1";
 
-
 const listeners: Listener[] = [];
 const nodes: ErlangNode[] = [];
 
@@ -32,14 +31,13 @@ afterEach(async () => {
   for (const listener of listeners.splice(0)) await listener.close();
 });
 
-
 /** A node that records who connected and what it was sent. */
 async function answer(): Promise<{ port: number; peers: Peer[]; said: string[]; next: () => Promise<string> }> {
   const peers: Peer[] = [];
   const said: string[] = [];
   const waiting: Array<(text: string) => void> = [];
   const listener = await listen(
-    { self: PEER, cookie: COOKIE, creation: 99, timeoutMs: 2_000 },
+    { name: PEER, cookie: COOKIE, creation: 99, timeoutMs: 2_000 },
     {
       onConnection(peer: Peer, messages) {
         peers.push(peer);
@@ -63,16 +61,16 @@ async function answer(): Promise<{ port: number; peers: Peer[]; said: string[]; 
 
 /** A node of this side that locates the given port, and nothing else. */
 async function nodeAt(port: number): Promise<ErlangNode> {
-  makeCluster({ name: "test", locate: async () => port });
   const node = await startNode({
-    clusterName: "test",
-    self: "me@127.0.0.1",
+    name: "me@127.0.0.1",
     cookie: COOKIE,
     register: false,
     connectMs: 2_000,
     host: "127.0.0.1",
     port: 0,
   });
+  // Where this node finds the others: its own answer, replaced here so no mapper is asked.
+  node.locate = async () => port;
   nodes.push(node);
   return node;
 }
@@ -94,8 +92,7 @@ const Stand = defineActor({
 /** A node serving one process under a name: what a pid is minted for, and what a watch has to end. */
 async function served(name: string) {
   const node = await startNode({
-    clusterName: "serve",
-    self: "probe@127.0.0.1",
+    name: "probe@127.0.0.1",
     cookie: COOKIE,
     register: false,
     connectMs: 2_000,
@@ -165,7 +162,6 @@ describe("another node", () => {
   });
 });
 
-
 /** A port on this host that nothing holds: bound once to learn it, and let go. */
 async function freePort(): Promise<number> {
   const server = createServer();
@@ -181,10 +177,10 @@ async function freePort(): Promise<number> {
 
 /** A node whose name is put in the mapper at `epmd`: what a case varies is the policy, not the identity. */
 async function joinedTo(epmd: { port: number; start?: "auto" | "never" }): Promise<ErlangNode> {
-  makeCluster({ name: "epmd", epmd });
+
   const node = await startNode({
-    clusterName: "epmd",
-    self: "me@127.0.0.1",
+    epmd,
+    name: "me@127.0.0.1",
     cookie: COOKIE,
     host: "127.0.0.1",
     port: 0,
@@ -261,7 +257,7 @@ describe("a watch this side sets", () => {
     const { node, pid } = await served("answer");
     const mine = await nodeAt(node.port);
     const byPid = (await mine.watch(pid)).ended;
-    const byName = (await mine.watchName(nodeRef("answer", "127.0.0.1", "test"), "answer")).ended;
+    const byName = (await mine.watchName(nodeRef("answer", "127.0.0.1"), "answer")).ended;
 
     // The watch and this send go over one connection, in that order: the node has read the monitors by the time the
     // process ends, so neither answer is a noproc.
@@ -306,7 +302,7 @@ describe("a start this side asks for", () => {
     const call: Term[] = [];
     const args: Term[] = [];
     const listener = await listen(
-      { self: PEER, cookie: COOKIE, creation: 99, timeoutMs: 2_000 },
+      { name: PEER, cookie: COOKIE, creation: 99, timeoutMs: 2_000 },
       {
         onConnection(_peer: Peer, messages: Channel<WireMessage>) {
           messages.onFrame((said: WireMessage) => {
@@ -331,7 +327,7 @@ describe("a start this side asks for", () => {
     const { port, call, args } = await starter(started);
     const mine = await nodeAt(port);
 
-    const process = await mine.spawn(nodeRef("robot", "127.0.0.1", "test"), {
+    const process = await mine.spawn(nodeRef("robot", "127.0.0.1"), {
       module: "timer",
       function: "sleep",
       args: [integer(200)],
@@ -348,7 +344,7 @@ describe("a start this side asks for", () => {
     const mine = await nodeAt(port);
 
     await expect(
-      mine.spawn(nodeRef("robot", "127.0.0.1", "test"), { module: "timer", function: "sleep", args: [] }),
+      mine.spawn(nodeRef("robot", "127.0.0.1"), { module: "timer", function: "sleep", args: [] }),
     ).rejects.toThrow("refused to start a process: noproc");
   });
 });

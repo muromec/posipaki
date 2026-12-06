@@ -6,13 +6,12 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { makeCluster, nodeRef, type NodeRef, type PidTerm } from "../src/node/cluster.ts";
+import { nodeRef, type NodeRef, type PidTerm } from "../src/node/refs.ts";
 import { startNode, type EtfValue, type ErlangNode } from "../src/node/node.ts";
 import { binary, tuple, type Term } from "../src/etf/terms.ts";
 import { Cli } from "./cli.ts";
 
-const CLUSTER = "cli-test";
-const REF = nodeRef("robot", "192.168.88.20", CLUSTER);
+const REF = nodeRef("robot", "192.168.88.20");
 
 const opened: ErlangNode[] = [];
 const spawned: Array<{ stop(): Promise<unknown> }> = [];
@@ -33,8 +32,7 @@ async function serving(): Promise<{ erlang: ErlangNode; sent: Array<{ name: stri
     seen = resolve;
   });
   const erlang = await startNode({
-    clusterName: CLUSTER,
-    self: "probe@192.168.88.27",
+    name: "probe@192.168.88.27",
     cookie: "probe",
     register: false,
     host: "127.0.0.1",

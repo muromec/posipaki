@@ -10,7 +10,7 @@
 
 import type { AnyProcess } from "posipaki";
 
-import type { NodeRef, ProcessHandle, Watch } from "../node/cluster.ts";
+import type { NodeRef, ProcessHandle, Watch } from "../node/refs.ts";
 import type { ErlangNode } from "../node/node.ts";
 import { render, type Term } from "../etf/terms.ts";
 import { toTerm, type Value } from "../etf/values.ts";

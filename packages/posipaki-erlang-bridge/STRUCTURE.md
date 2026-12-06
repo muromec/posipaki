@@ -1,6 +1,6 @@
 # Where each piece lives
 
-`src/` is five folders, read bottom up, each file with its own tests beside it. `index.ts` is the surface and
+`src/` is six folders, read bottom up, each file with its own tests beside it. `index.ts` is the surface and
 `timeout.ts` is the one helper a connection and a node both wait with.
 
 ## `etf/` — the term format
@@ -28,10 +28,17 @@
 
 ## `node/` — this side as a node, and the names it goes by
 
-- `cluster.ts` — where nodes are found, and the grammar of a node's name: `makeCluster` installs one under its name,
-  `clusterNamed` answers the one a node is bound to, and a `NodeRef` is a node in a cluster, its name and host.
+- `refs.ts` — the grammar of a node's name: a `NodeRef` is a name and the host that answers for it, `nodeName` writes it
+  as one atom, `refOf`/`refFromName` move between the two spellings, and `Watch`/`ProcessHandle` are what a handle over a
+  process of another node is.
 - `node.ts` — this node, both directions: the listener, the registration, the tables that route what another node
   sends, and the connections, pids, watches, starts and RPCs a node of this package makes to another node.
+
+## `config/` — what a runtime states about its node
+
+- `index.ts` — `ErlangConfig` (where `"auto"` is a value), `ErlangLaunch` (where nothing is left to work out) and the
+  ladders between them: name, then `POSIPAKI_NODE_NAME`, then the kernel hostname plus the resolver's domain; cookie,
+  then `~/.erlang.cookie`, made when it is missing. `instance.erlang` holds the config, and the node once one runs.
 
 ## `process/` — a process on another node, as a value and as an actor
 

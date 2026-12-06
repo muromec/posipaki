@@ -15,7 +15,7 @@ import { withMeaning, type WireMessage } from "./messages.ts";
 
 export interface ListenOptions {
   /** The name this node answers to. */
-  readonly self: string;
+  readonly name: string;
   readonly cookie: string;
   /** This node's incarnation, which every pid it writes carries. */
   readonly creation: number;
@@ -57,7 +57,7 @@ export async function listen(options: ListenOptions, handlers: ListenerHandlers)
     void accept(
       { frames, messages },
       {
-        self: options.self,
+        name: options.name,
         cookie: options.cookie,
         creation: options.creation,
         flags: options.flags ?? MANDATORY_FLAGS,

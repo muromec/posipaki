@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineActor, defineMessages, type SenderInfo } from "posipaki";
 import type { Channel } from "posipaki/port";
 
-import { makeCluster, nodeRef } from "./cluster.ts";
+import { nodeRef } from "./refs.ts";
 import { open } from "../connection/connection.ts";
 import { listen } from "../connection/listen.ts";
 import type { WireMessage } from "../connection/messages.ts";
@@ -16,7 +16,6 @@ import { forgetNode, nodeNamed, startNode, type ErlangNode, type EtfTerm } from 
 import { processTerm, show, type ErlangProcess, type VisibleTerm } from "../process/processes.ts";
 import { atom, binary, pid, reference, tuple } from "../etf/terms.ts";
 
-const CLUSTER = "node-test";
 const COOKIE = "pocookie";
 const SELF = "probe@127.0.0.1";
 const PEER = "robot@127.0.0.1";
@@ -81,14 +80,13 @@ afterEach(async () => {
   // Last started, first stopped: the reverse of the order the case started them in.
   const stops = running.splice(0);
   for (let index = stops.length - 1; index >= 0; index -= 1) await stops[index]?.().catch(() => undefined);
-  forgetNode(CLUSTER);
+  forgetNode(SELF);
 });
 
 /** A node on loopback: told where it answers and where it listens, and registered nowhere. */
 function starting(): Promise<ErlangNode> {
   return startNode({
-    clusterName: CLUSTER,
-    self: SELF,
+    name: SELF,
     cookie: COOKIE,
     register: false,
     host: "127.0.0.1",
@@ -101,7 +99,7 @@ async function serving(): Promise<Serving> {
   const node = await starting();
   const answerer = await Answerer.spawn(undefined);
   node.registerProcess("answer", answerer, { raw: true });
-  const opened = await open(node.port, { host: "127.0.0.1", node: "probe", cookie: COOKIE, self: PEER, creation: 9 });
+  const opened = await open(node.port, { host: "127.0.0.1", node: "probe", cookie: COOKIE, name: PEER, creation: 9 });
   const frames: WireMessage[] = [];
   const arrived = arriving(frames);
   opened.messages.onFrame((said) => {
@@ -249,32 +247,26 @@ describe("a node", () => {
     expect(() => node.registerProcess("answer", other, { raw: true })).toThrow(/already serves answer/);
   });
 
-  it("runs one node per cluster name: two would mint the same pids", async () => {
+  it("runs one node per name: two would mint the same pids", async () => {
     await serving();
-    await expect(starting()).rejects.toThrow(/already runs a node/);
+    await expect(starting()).rejects.toThrow(/already running/);
   });
 
-  it("binds a node to a cluster nobody configured, and is found there by that name", async () => {
-    // No `makeCluster`: a name nothing was installed under is the defaults, and the node is its slot.
-    const node = await startNode({
-      clusterName: "unheard-of",
-      self: SELF,
-      cookie: COOKIE,
-      register: false,
-      host: "127.0.0.1",
-      port: 0,
-    });
+  it("is found by the name it answers to, and forgotten when it closes", async () => {
+    const node = await starting();
     running.push(async () => node.close());
-    expect(nodeNamed("unheard-of")).toBe(node);
+
+    expect(nodeNamed(SELF)).toBe(node);
+
     await node.close();
-    expect(() => nodeNamed("unheard-of")).toThrow(/no node running as unheard-of/);
+    expect(() => nodeNamed(SELF)).toThrow(/no node running as probe@127\.0\.0\.1/);
   });
 
   it("stops listening when it is closed", async () => {
     const node = await starting();
     const port = node.port;
     await node.close();
-    await expect(open(port, { host: "127.0.0.1", node: "probe", cookie: COOKIE, self: PEER, creation: 9 })).rejects.toThrow();
+    await expect(open(port, { host: "127.0.0.1", node: "probe", cookie: COOKIE, name: PEER, creation: 9 })).rejects.toThrow();
   });
 
   /** A term the served process answers, so a frame that came before it is known to have been read. */
@@ -460,7 +452,7 @@ describe("a node", () => {
     const { node, answerer, frames, arrived } = await serving();
     const address = pid(PEER, 77, 0, 9);
     await node.send(address, atom("one"));
-    await node.sendReg("answer", nodeRef("robot", "127.0.0.1", CLUSTER), atom("two"), answerer);
+    await node.sendReg("answer", nodeRef("robot", "127.0.0.1"), atom("two"), answerer);
 
     await arrived.waitFor(2);
     expect(frames[0]?.kind === "message" && frames[0].control).toEqual({ kind: "send", to: address });

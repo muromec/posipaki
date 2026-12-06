@@ -88,7 +88,7 @@ function connection(script: Script) {
 
 function options(overrides: Partial<HandshakeOptions> = {}): HandshakeOptions {
   return {
-    self: "posipaki@host",
+    name: "posipaki@host",
     cookie: COOKIE,
     flags: [0x4, 0x3070f94],
     creation: 12_345,

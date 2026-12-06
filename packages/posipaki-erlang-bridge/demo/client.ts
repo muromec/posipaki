@@ -14,7 +14,7 @@ import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { nodeName } from "../src/node/cluster.ts";
+import { nodeName } from "../src/node/refs.ts";
 import { startNode } from "../src/node/node.ts";
 import { withTimeout } from "../src/timeout.ts";
 import { parseArgs } from "./args.ts";
@@ -40,7 +40,7 @@ async function main(argv: string[]): Promise<void> {
 
   // The connection and the pids are the node's, not a cluster's, so one is started even though nothing connects to it.
   // It stays out of the mapper, so no epmd has to answer here: this side opens the connection and the answer comes back.
-  const node = await startNode({ self: options.self, cookie: cookieOf(), register: false });
+  const node = await startNode({ name: options.name, cookie: cookieOf(), register: false });
 
   // A spawn that fails is most often a node with nobody on it, so the sentence carries what to start.
   const cli = await Cli.spawn({ node: options.node, processName: options.to }).catch((error: unknown) => {

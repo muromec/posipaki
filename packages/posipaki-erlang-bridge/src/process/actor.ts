@@ -12,7 +12,7 @@
 
 import { defineActor, defineMessages, type ActorDefinition } from "posipaki";
 
-import type { NodeRef } from "../node/cluster.ts";
+import type { NodeRef } from "../node/refs.ts";
 import { nodeNamed, type ErlangNode, type EtfTerm } from "../node/node.ts";
 import {
   processNamed,
@@ -131,7 +131,7 @@ export function makeErlangFactory(
   return erlangActor({
     name: facts.fname,
     find: async (params: readonly VisibleTerm[]) => {
-      const node = nodeNamed(facts.node.cluster);
+      const node = nodeNamed();
       return { node, far: await node.spawn(facts.node, callOf(facts.module, facts.fname, params)) };
     },
   });
@@ -139,7 +139,7 @@ export function makeErlangFactory(
 
 /** A process another node knows by name: the address a ref and a connect actor are both built for. */
 function named(address: ErlangAddress): ErlangFound {
-  const node = nodeNamed(address.node.cluster);
+  const node = nodeNamed();
   return { node, far: processNamed(address.node, address.process, node) };
 }
 
