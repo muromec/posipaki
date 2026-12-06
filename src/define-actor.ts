@@ -17,7 +17,6 @@ import type {
   Message,
   ExitMessage,
   ForkSite,
-  ProcessCtx,
   FrameChannel,
 } from "./types.js";
 import type {
@@ -32,7 +31,7 @@ import type {
   AnyConfig,
   HidePrivate,
 } from "./actor-types.js";
-import { STOP_SENTINEL, PROPAGATE_SENTINEL } from "./actor-types.js";
+import { STOP_SENTINEL, PROPAGATE_SENTINEL, isInheritable } from "./actor-types.js";
 import { ActorDecorated, type ActorPlugin, ActorReflection, callHook } from "./hooks.js";
 
 export function defineMessages<OutMsg extends Message = Message>(): ActorMessages<OutMsg> {
@@ -51,13 +50,11 @@ function resolvePlugins(
   parentPlugins?: ActorPlugin[],
   addPlugins?: ActorPlugin[],
 ): ActorPlugin[] {
-  const resolved = !raw
-    ? parentPlugins
-      ? [...parentPlugins]
-      : []
-    : Array.isArray(raw)
-      ? [...raw]
-      : raw(parentPlugins ?? []);
+  // A plugin may say it does not travel to children: what a plugin does to the process it runs in is not a
+  // fact about that process's children.  A child that names it itself, or gets it through `addPlugins`, still
+  // has it — then somebody said so.
+  const inherited = (parentPlugins ?? []).filter(isInheritable);
+  const resolved = !raw ? [...inherited] : Array.isArray(raw) ? [...raw] : raw(inherited);
 
   const combined = addPlugins ? [...resolved, ...addPlugins] : resolved;
 

@@ -294,8 +294,27 @@ export type HookResult = void | typeof STOP_SENTINEL;
 export type OrphanDecision = "adopt" | "force-stop" | "unparent" | "leave";
 // ── plugin types ─────────────────────────────────────────────────────────
 
-/** A reusable unit of actor behaviour. */
-export type ActorPlugin<C = AnyConfig> = (config: C) => C | Promise<C>;
+/** The plugin's own answer to "do children inherit me".  A symbol, so no plugin property can collide with it. */
+const INHERITABLE: unique symbol = Symbol("posipaki:inheritable");
+
+/** A plugin, and what it says about travelling to children. */
+export interface InheritablePlugin {
+  readonly [INHERITABLE]?: boolean;
+}
+
+/** A reusable unit of actor behaviour: a config transform, and its answer to whether children inherit it. */
+export type ActorPlugin<C = AnyConfig> = ((config: C) => C | Promise<C>) & InheritablePlugin;
+
+/** Says whether a child inherits the plugin, and answers it unchanged: `markInheritable(plugin, false)`. */
+export function markInheritable<C>(plugin: ActorPlugin<C>, inheritable: boolean): ActorPlugin<C> {
+  Object.defineProperty(plugin, INHERITABLE, { value: inheritable, configurable: true });
+  return plugin;
+}
+
+/** Whether a child that inherits its parent's plugins gets this one.  True unless the plugin said otherwise. */
+export function isInheritable(plugin: ActorPlugin): boolean {
+  return plugin[INHERITABLE] !== false;
+}
 
 /** Transform parent plugins into child plugins. */
 export type PluginTransform = (parentPlugins: ActorPlugin[]) => ActorPlugin[];

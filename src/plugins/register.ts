@@ -4,6 +4,7 @@
 // exactly as long as the process that holds it: taken in `afterStart`, freed in `afterEnd`.
 
 import { mergeConfigs } from "../hooks.js";
+import { markInheritable } from "../actor-types.js";
 import type { ActorPlugin } from "../hooks.js";
 
 /**
@@ -38,8 +39,11 @@ function registersUnder(pick: (name: string) => string, pluginName: string): Act
 
 /** Registers the actor under a name of the caller's. */
 export function registerAs(name: string): ActorPlugin {
-  return registersUnder(() => name, `registerAs:${name}`);
+  return markInheritable(registersUnder(() => name, `registerAs:${name}`), false);
 }
 
 /** Registers the actor under the name it is started with. */
-export const registerProcess: ActorPlugin = registersUnder((name) => name, "registerProcess");
+export const registerProcess: ActorPlugin = markInheritable(
+  registersUnder((name) => name, "registerProcess"),
+  false,
+);
