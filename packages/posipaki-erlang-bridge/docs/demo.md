@@ -32,7 +32,8 @@ The client is a program built on `demo/cli.ts`, an actor that holds the proxy an
 
 ## A process this node serves, and another node watching it
 
-Node 1 serves an actor under its own name:
+Node 1 serves an actor under its own name — `erlangNamed` takes the name when the actor starts, and the node forgets it
+when the actor ends:
 
 ```
 $ node demo/node.ts --name posipaki@10.0.0.2

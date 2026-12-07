@@ -17,7 +17,7 @@ import { erlangNode } from "../config/index.ts";
 export const erlangNodePlugin: ActorPlugin = markInheritable(
   async function erlangNodePlugin(config) {
     return mergeConfigs(config, {
-      async afterStart() {
+      async beforeStart() {
         await erlangNode();
       },
     });

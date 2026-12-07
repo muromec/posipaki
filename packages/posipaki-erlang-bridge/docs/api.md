@@ -91,6 +91,22 @@ knows no question but the ones it is asked:
 const pid = await node.rpc(ref, { module: "erlang", function: "whereis", args: [atom("robot")] });
 ```
 
+## A process this node serves
+
+Two plugins, both in the root entry and both glue:
+
+```ts
+defineActor({ plugins: [erlangNodePlugin] });            // the node is up before the actor runs
+defineActor({ plugins: [erlangNamed("answerer")] });     // served under that name, or under its own when given none
+```
+
+`erlangNodePlugin` awaits `erlangNode()` in `beforeStart`, so an actor whose runtime cannot start a node does not run and
+its spawn carries the sentence that says why. `erlangNamed` registers the actor in the node's table under an Erlang name
+— an atom, refused when the plugin is built if it is not one — and the node forgets the name when the actor ends, so the
+name lives exactly as long as the process holding it.
+
+Neither travels to children: a child shares the node its parent started, and a child is not the process its parent named.
+
 ## What this deletes
 
 `ServedProcess` (a hand-written mirror of posipaki's `AnyProcess`), `ErlangProxy`, `RemoteProcess`, `proxyOf` and its

@@ -6,6 +6,7 @@
 import { defineActor, defineMessages } from "posipaki";
 
 import { makeErlangRef } from "../src/process/actor.ts";
+import { erlangNodePlugin } from "../src/plugins/erlang-node.ts";
 import { nodeName, type NodeRef } from "../src/node/refs.ts";
 import type { EtfValue } from "../src/node/node.ts";
 import { show } from "../src/process/processes.ts";
@@ -23,6 +24,8 @@ export interface CliArgs {
 /** Asks one name on one node, and ends with the answer printed. */
 export const Cli = defineActor({
   name: "cli",
+  // The node is up before this actor runs: a start that cannot have one fails here, with the sentence that says why.
+  plugins: [erlangNodePlugin],
   inMessages: defineMessages<EtfValue>(),
   outMessages: defineMessages<never>(),
 

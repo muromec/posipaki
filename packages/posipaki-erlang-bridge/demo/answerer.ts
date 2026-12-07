@@ -14,6 +14,7 @@ import type { EtfValue } from "../src/node/node.ts";
 import type { ErlangProcess } from "../src/process/processes.ts";
 import type { Value } from "../src/etf/values.ts";
 import { show } from "../src/process/processes.ts";
+import { erlangNamed } from "../src/index.ts";
 
 /** The three messages a served process answers: the opcode a value starts with, and what that opcode carries. */
 type Ask =
@@ -38,6 +39,9 @@ function askIn(body: Value): Ask | null {
 /** Says what it was asked, and does what the opcode asks: answers the process the term names, or ends. */
 export const Answerer = defineActor({
   name: "answerer",
+  // Served under this name on the runtime's node: another node addresses it as `answerer`, and the name goes when the
+  // actor does.
+  plugins: [erlangNamed()],
   inMessages: defineMessages<EtfValue>(),
   outMessages: defineMessages<never>(),
   methods: {

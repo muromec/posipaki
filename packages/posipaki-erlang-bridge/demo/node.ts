@@ -46,14 +46,15 @@ async function main(): Promise<void> {
   const port = Number(flag(argv, "port") ?? "0");
   const served = localPart(name);
 
-  // The runtime states its node, and asks for it: this is the side that serves, so it wants one now.  Nobody has to set a
-  // mapper up first — `start: "auto"` answers on this host when none does.
+  // The runtime states its node, and the actor asks for one: this is the side that serves, so it needs the node now.
+  // Nobody has to set a mapper up first — `start: "auto"` answers on this host when none does.
   setActivePosipaki(createPosipaki());
   activePosipaki().erlang = { config: { name, cookie, host, port, epmd: { start: "auto" } } };
+
+  // One process, served under its own name and addressable by its pid: `erlangNamed` takes the name when the actor
+  // starts, and the node forgets it when the actor ends.
+  const answerer = await Answerer.spawn([], { name: served });
   const node = await erlangNode();
-  // One process, served under this node's name and addressable by its pid: what a peer addresses arrives there.
-  const answerer = await Answerer.spawn([]);
-  node.registerProcess(served, answerer);
   // A peer may start this process too: the name it asks for is what a spawn request carries.
   node.exportSpawn("answerer:start/0", Answerer);
   // Optional: the calls `rpc:call` makes about this node, and nothing else.
