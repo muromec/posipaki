@@ -1,10 +1,8 @@
 // ── a node, as it is named ─────────────────────────────────────────────────
-//
-// A node of another runtime is a name, and the host that answers for it.
 
 import type { Term } from "../etf/terms.ts";
 
-/** A node, as it is named: its name, and the host that answers for it. */
+/** A node, as it is named: its name, and the host to ask the mapper on. */
 export interface NodeRef {
   /** The node's name in the mapper, without a host: `robot` for `robot@192.168.88.20`. */
   readonly node: string;
