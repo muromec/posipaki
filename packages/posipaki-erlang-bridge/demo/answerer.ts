@@ -1,9 +1,8 @@
 // ── the process a node is served by ─────────────────────────────────────────
 //
-// It prints every term it is handed, and answers the process the term names rather than the one that asked: that is what
-// lets a node answer a question from another node.  A term starts with its opcode, so `[whois, Pid]` asks and
-// `[whois, Pid]` answers.  `hi` and `whois` are answered and `exit` ends the process, the same rule `robot.erl` keeps, so
-// two of these cannot answer each other for ever.
+// It prints every term it is handed and answers the process the term names, not the one that asked.  A term starts with
+// its opcode, so `[whois, Pid]` asks and `[whois, Pid]` answers.  `hi` and `whois` are answered; `exit` ends the process.
+// An answer is not answered, so two of these cannot loop.
 
 import { defineActor, defineMessages } from "posipaki";
 
@@ -19,7 +18,7 @@ type Ask =
   | { opcode: "whois"; from: ErlangProcess }
   | { opcode: "exit" };
 
-/** A process on another node: what an ask is answered by. */
+/** Whether a value is a process on another node. */
 function isThere(value: Value): value is ErlangProcess {
   return typeof value === "object" && value !== null && "pid" in value;
 }

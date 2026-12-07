@@ -1,8 +1,7 @@
 // ── the configuration a runtime states ─────────────────────────────────────
 //
-// `ErlangConfig` is what a run states, and `"auto"` is a value it may leave to the machine.  `ErlangLaunch` is the same
-// settled, and `materialize` is the one place between them.  The node is not here: it is on the instance, under
-// `erlang.node`.
+// What a run states about its node (`ErlangConfig`), the same settled (`ErlangLaunch`), and the functions between the two.
+// The node itself is on the instance, under `erlang.node`.
 
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";

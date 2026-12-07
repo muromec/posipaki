@@ -1,6 +1,6 @@
 // ── a node, as it is named ─────────────────────────────────────────────────
 //
-// A node of another runtime is named, never held: `NodeRef` is its name and the host that answers for it.
+// A node of another runtime is a name, and the host that answers for it.
 
 import type { Term } from "../etf/terms.ts";
 
