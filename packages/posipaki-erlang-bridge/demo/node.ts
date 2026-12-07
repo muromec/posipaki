@@ -16,7 +16,8 @@
  */
 
 
-import { startNode } from "../src/node/node.ts";
+import { activePosipaki, createPosipaki, setActivePosipaki } from "posipaki";
+import { erlangNode } from "../src/config/index.ts";
 import { erlangFunctions, startRpc } from "../src/rpc/rex.ts";
 import { Answerer } from "./answerer.ts";
 import { cookieOf, nameOf } from "./settings.ts";
@@ -45,9 +46,11 @@ async function main(): Promise<void> {
   const port = Number(flag(argv, "port") ?? "0");
   const served = localPart(name);
 
-  // Nobody has to set a mapper up first: this node answers on its own host when none does.
-
-  const node = await startNode({ name, cookie, host, port, epmd: { start: "auto" } });
+  // The runtime states its node, and asks for it: this is the side that serves, so it wants one now.  Nobody has to set a
+  // mapper up first — `start: "auto"` answers on this host when none does.
+  setActivePosipaki(createPosipaki());
+  activePosipaki().erlang = { config: { name, cookie, host, port, epmd: { start: "auto" } } };
+  const node = await erlangNode();
   // One process, served under this node's name and addressable by its pid: what a peer addresses arrives there.
   const answerer = await Answerer.spawn([]);
   node.registerProcess(served, answerer);

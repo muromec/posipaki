@@ -48,6 +48,7 @@ export type { Registry } from "./registry.js";
 // ── hooks ─────────────────────────────────────────────────────────────────
 
 export { stopPropagation, propagateError, mergeConfigs, chainHook, callHook } from "./hooks.js";
+export { markInheritable } from "./actor-types.js";
 export type {
   HookResult,
   ActorPlugin,

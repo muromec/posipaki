@@ -12,7 +12,7 @@ import { nodeRef } from "./refs.ts";
 import { open } from "../connection/connection.ts";
 import { listen } from "../connection/listen.ts";
 import type { WireMessage } from "../connection/messages.ts";
-import { forgetNode, nodeNamed, startNode, type ErlangNode, type EtfTerm } from "./node.ts";
+import { startNode, type ErlangNode, type EtfTerm } from "./node.ts";
 import { processTerm, show, type ErlangProcess, type VisibleTerm } from "../process/processes.ts";
 import { atom, binary, pid, reference, tuple } from "../etf/terms.ts";
 
@@ -80,7 +80,7 @@ afterEach(async () => {
   // Last started, first stopped: the reverse of the order the case started them in.
   const stops = running.splice(0);
   for (let index = stops.length - 1; index >= 0; index -= 1) await stops[index]?.().catch(() => undefined);
-  forgetNode(SELF);
+
 });
 
 /** A node on loopback: told where it answers and where it listens, and registered nowhere. */
@@ -252,14 +252,15 @@ describe("a node", () => {
     await expect(starting()).rejects.toThrow(/already running/);
   });
 
-  it("is found by the name it answers to, and forgotten when it closes", async () => {
+  it("frees its name when it closes", async () => {
     const node = await starting();
     running.push(async () => node.close());
 
-    expect(nodeNamed(SELF)).toBe(node);
-
     await node.close();
-    expect(() => nodeNamed(SELF)).toThrow(/no node running as probe@127\.0\.0\.1/);
+    // The name is free again: a second node with it starts, which is the guard's other half.
+    const again = await starting();
+    running.push(async () => again.close());
+    expect(again.name).toBe(SELF);
   });
 
   it("stops listening when it is closed", async () => {

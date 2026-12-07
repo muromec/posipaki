@@ -11,7 +11,7 @@ import { homedir, hostname } from "node:os";
 
 import { activePosipaki } from "posipaki";
 
-import type { ErlangNode } from "../node/node.js";
+import { startNode, type ErlangNode } from "../node/node.js";
 
 /** What a runtime says about its node.  A value left as `"auto"` is worked out when a node is started. */
 export interface ErlangConfig {
@@ -19,6 +19,15 @@ export interface ErlangConfig {
   readonly name?: "auto" | string;
   /** The cookie a handshake proves: the value itself, or `"auto"` for the file `erl` keeps. */
   readonly cookie?: "auto" | string;
+  /** What this runtime does about the mapper on this host.  The low level's own option, stated here. */
+  readonly epmd?: { readonly port?: number; readonly start?: "auto" | "never" };
+  /** The interface to bind, and the port to listen on.  Defaults: `0.0.0.0`, and a port the OS picks. */
+  readonly host?: string;
+  readonly port?: number;
+  /** Whether this node's name is put in the mapper.  Default true; `false` for a node nobody looks up. */
+  readonly register?: boolean;
+  /** How long a handshake may take on a connection this node opens.  Default 10 s. */
+  readonly connectMs?: number;
 }
 
 /** What starting a node takes: nothing left to work out. */
@@ -160,4 +169,30 @@ export function cookie(): string {
 /** States the cookie.  The value is stored, and never printed. */
 export function setCookie(value: string): void {
   settings().config = { ...settings().config, cookie: value };
+}
+
+/**
+ * The node this runtime runs, started the first time something asks.
+ *
+ * The start is kept as a promise on the instance, so two callers cannot start two nodes; a start that fails fails
+ * every caller that awaits it, with the same sentence.
+ */
+export function erlangNode(): Promise<ErlangNode> {
+  const erlang = settings();
+  erlang.node ??= start(erlang.config);
+  return erlang.node;
+}
+
+/** Starts a node from what a run stated, or from the defaults it left. */
+async function start(config: ErlangConfig = {}): Promise<ErlangNode> {
+  const launch = materialize(config);
+  return await startNode({
+    name: launch.name,
+    cookie: launch.cookie,
+    ...(config.epmd === undefined ? {} : { epmd: config.epmd }),
+    ...(config.host === undefined ? {} : { host: config.host }),
+    ...(config.port === undefined ? {} : { port: config.port }),
+    ...(config.register === undefined ? {} : { register: config.register }),
+    ...(config.connectMs === undefined ? {} : { connectMs: config.connectMs }),
+  });
 }

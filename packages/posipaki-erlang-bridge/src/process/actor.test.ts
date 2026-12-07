@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { makeErlangConnect, makeErlangFactory, makeErlangRef } from "./actor.ts";
 import { nodeRef, type NodeRef, type PidTerm } from "../node/refs.ts";
-import { startNode, type ErlangNode } from "../node/node.ts";
+import { type ErlangNode } from "../node/node.ts";
+import { activePosipaki, createPosipaki, setActivePosipaki } from "posipaki";
+import { erlangNode } from "../config/index.ts";
 import { processAt, type Start } from "./processes.ts";
 import { atom, binary, tuple, type Term } from "../etf/terms.ts";
 
@@ -37,13 +39,13 @@ async function serving(ending: Promise<Term> = new Promise(() => undefined)) {
   const started = new Promise<void>((resolve) => {
     seenSpawn = resolve;
   });
-  const erlang = await startNode({
-    name: "probe@192.168.88.27",
-    cookie: "probe",
-    register: false,
-    host: "127.0.0.1",
-    port: 0,
-  });
+  // The node the actors use is the runtime's own: it is stated on an instance and started through it, which is the one
+  // table the actors resolve a node in.
+  setActivePosipaki(createPosipaki());
+  activePosipaki().erlang = {
+    config: { name: "probe@192.168.88.27", cookie: "probe", register: false, host: "127.0.0.1", port: 0 },
+  };
+  const erlang = await erlangNode();
   vi.spyOn(erlang, "sendReg").mockImplementation(async (name: string, _ref: NodeRef, body: Term) => {
     sent.push({ name, body });
     seenSend();

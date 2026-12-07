@@ -13,7 +13,8 @@
 import { defineActor, defineMessages, type ActorDefinition } from "posipaki";
 
 import type { NodeRef } from "../node/refs.ts";
-import { nodeNamed, type ErlangNode, type EtfTerm } from "../node/node.ts";
+import type { ErlangNode, EtfTerm } from "../node/node.ts";
+import { erlangNode } from "../config/index.ts";
 import {
   processNamed,
   type ErlangNamedProcess,
@@ -131,15 +132,16 @@ export function makeErlangFactory(
   return erlangActor({
     name: facts.fname,
     find: async (params: readonly VisibleTerm[]) => {
-      const node = nodeNamed();
+      const node = await erlangNode();
       return { node, far: await node.spawn(facts.node, callOf(facts.module, facts.fname, params)) };
     },
   });
 }
 
 /** A process another node knows by name: the address a ref and a connect actor are both built for. */
-function named(address: ErlangAddress): ErlangFound {
-  const node = nodeNamed();
+async function named(address: ErlangAddress): Promise<ErlangFound> {
+  // Through the instance, not a module table: a test that builds its own instance gets its own node.
+  const node = await erlangNode();
   return { node, far: processNamed(address.node, address.process, node) };
 }
 

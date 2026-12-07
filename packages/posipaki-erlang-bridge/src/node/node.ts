@@ -942,7 +942,7 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
     },
     async close(): Promise<void> {
       // By name first: nothing new is started against a node that is going.
-      forgetNode(launch.name);
+      running.delete(launch.name);
       await registration?.close();
       for (const stop of reading.values()) stop();
       reading.clear();
@@ -957,10 +957,8 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
       await listener.close();
     },
   };
-  // Registered by name, so whoever was given the node's name finds the node rather than a connection table.
-  installNode(made);
-  // Registered by name, so whoever was given the node's name finds the node rather than a connection table.
-  installNode(made);
+  // The name is taken only once the node is up: a start that failed leaves nothing behind to refuse the next one.
+  running.add(launch.name);
   return made;
 }
 
@@ -1033,38 +1031,5 @@ function spawnNameOf(call: Term): { module: string; function: string; arity: num
 
 
 
-
-/** The nodes this runtime runs, by the name each answers to: what something that was given a name finds. */
-const running = new Map<string, ErlangNode>();
-
-/** Says a node is running, so whoever was given its name can find it. */
-export function installNode(node: ErlangNode): void {
-  running.set(node.name, node);
-}
-
-/**
- * The running node, by name — or the only one, when a caller names none.
- *
- * A runtime with two nodes has no answer to "the node", so it says which ones there are instead of picking one.
- */
-export function nodeNamed(name?: string): ErlangNode {
-  if (name !== undefined) {
-    const found = running.get(name);
-    if (found !== undefined) return found;
-    const known = [...running.keys()].join(", ");
-    throw new Error(`there is no node running as ${name}: this runtime has ${known === "" ? "none" : known}`);
-  }
-  const [only] = [...running.values()];
-  if (only !== undefined && running.size === 1) return only;
-  const known = [...running.keys()].join(", ");
-  throw new Error(
-    running.size === 0
-      ? "this runtime runs no node: start one, or name the node you mean"
-      : `this runtime runs ${running.size} nodes (${known}): name the one you mean`,
-  );
-}
-
-/** Forgets a node: what a runtime does when it shuts one down. */
-export function forgetNode(name: string): void {
-  running.delete(name);
-}
+/** The names of the nodes this runtime runs: one per name, since two would mint the same pids. */
+const running = new Set<string>();

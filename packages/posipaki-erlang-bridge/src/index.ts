@@ -109,3 +109,4 @@ export { erlangFunctions, Rex, RPC_NAME, startRpc, type RpcCall, type RpcTable }
 
 export { ErlangList, toTerm, toValue, type Value } from "./etf/values.ts";
 export type { ErlangSend, ErlangValue } from "./process/actor.ts";
+export { erlangNodePlugin } from "./plugins/erlang-node.ts";
