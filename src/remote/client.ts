@@ -92,7 +92,7 @@ export function remoteClient<
   spawner: ClientSpawner<Args>,
   options: RemoteClientOptions = {},
 ): ActorDefinition<Args, State, InMsg, OutMsg, R> {
-  return remoteActor<Args, State, InMsg, OutMsg, Handlers, R>({
+  return remoteActor<Args, State, InMsg, OutMsg, Record<string, unknown>, Handlers, R>({
     name,
     async find(args: Args, host: RemoteHost) {
       // This side's own end of the connection is the root, and id 0 is how both

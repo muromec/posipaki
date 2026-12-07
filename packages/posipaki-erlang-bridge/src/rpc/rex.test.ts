@@ -29,7 +29,7 @@ const Greeter = defineActor({
   setup: (args: readonly VisibleTerm[]) => ({ args }),
   async afterStart() {
     const [to] = this.state.args;
-    if (to?.kind === "remote") await to.process.send([Symbol.for("hello"), this.self]);
+    if (to?.kind === "remote") await to.process.send({ type: "ETF", value: [Symbol.for("hello"), this.self] });
   },
   handlers: {
     async ETF_RAW(_asked: EtfTerm) {

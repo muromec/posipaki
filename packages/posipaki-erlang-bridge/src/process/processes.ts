@@ -9,9 +9,10 @@
 // wire by accident.
 
 import type { AnyProcess } from "posipaki";
+import type { RemoteProcessRef } from "posipaki/remote";
 
 import type { NodeRef, ProcessHandle, Watch } from "../node/refs.ts";
-import type { ErlangNode } from "../node/node.ts";
+import type { ErlangNode, EtfTerm } from "../node/node.ts";
 import { render, type Term } from "../etf/terms.ts";
 import { toTerm, type Value } from "../etf/values.ts";
 
@@ -131,17 +132,23 @@ export interface Start {
   readonly args: readonly VisibleTerm[];
 }
 
+/** `ETF` as this side composes it: a value to write, made a term on the way out. */
+export interface ErlangValue {
+  type: "ETF";
+  value: Value;
+}
+
+/** What a handle takes: the two messages a served process is handed, in the other direction. */
+export type ErlangSend = ErlangValue | EtfTerm;
+
 /**
  * A process on another node, by the pid it has.
  *
- * A pid is what a term carries and what an exit or a link names, so every verb here writes one.
+ * A pid is what a term carries and what an exit or a link names, so every verb here writes one. A pid is also what an
+ * actor may stand on: `send` takes the message that actor is given, and `sendRaw` the term it becomes.
  */
-export interface ErlangProcess {
+export interface ErlangProcess extends RemoteProcessRef<ErlangSend, never, VisibleTerm> {
   readonly pid: PidTerm;
-  /** One value to it: `{2, '', To}` carries no sender. */
-  send(body: Value): Promise<void>;
-  /** One term to it, for a shape a value cannot say. */
-  sendRaw(body: VisibleTerm): Promise<void>;
   /** A watch on it: settles with the reason it ended and never rejects. Nothing is owed the other way. */
   monitor(): Promise<Watch>;
   /** Ends it with `kill`. The wire wants a sender, and this side mints one. */
@@ -156,16 +163,13 @@ export interface ErlangProcess {
  * A process on another node, by the name its node registered.
  *
  * A name is written into `{6}` and `{19}` as it stands, and the node holding it resolves it when the message lands. It has
- * no pid, so nothing here exits it, links it, or writes it as a sender.
+ * no pid, so nothing here exits it or links it. `{6}` carries the process sending it, so a handle for a name is made with
+ * the one that sends.
  */
-export interface ErlangNamedProcess {
+export interface ErlangNamedProcess extends RemoteProcessRef<ErlangSend, never, VisibleTerm> {
   /** The node that holds the name. */
   readonly ref: NodeRef;
   readonly name: string;
-  /** One term to the name: `{6, From, '', Name}` carries the process sending it. */
-  /** One value to the name; for a shape a value cannot say, `sendRaw`. */
-  send(body: Value, from: TermSender): Promise<void>;
-  sendRaw(body: VisibleTerm, from: TermSender): Promise<void>;
   /** A watch on the name. `{19}` may carry a name, and the answer names the pid it resolved to. */
   monitor(): Promise<Watch>;
 }
@@ -189,16 +193,31 @@ export function senderPidOf(from: TermSender, pidOf: (process: AnyProcess) => Pi
 }
 
 /** A process of another node, by the pid it has. */
+/** What a handle answers that no message asks it: a STOP is this side's, and a process over there is reachable while the node is. */
+const unmoved = {
+  /** A STOP ends the actor on this side; the process over there is not told. */
+  stop: async (): Promise<void> => undefined,
+  isConnected: (): boolean => true,
+  hasEnded: (): boolean => false,
+};
+
+/** A process of another node, by the pid it has. */
 export function processAt(pid: PidTerm, node: ErlangNode): ErlangProcess {
   const watch = (): Promise<Watch> => node.watch(pid);
-  return {
+  const sendRaw = (body: VisibleTerm): Promise<void> => node.send(pid, forWire(body, (handle) => node.pidOf(handle)));
+  const handle: ErlangProcess = {
+    ...unmoved,
+    // A handle stands for the process itself, so what it holds is that process.
+    get state() {
+      return { far: handle };
+    },
     pid,
-    async send(body) {
-      await node.send(pid, toTerm(body, (handle) => node.pidOf(handle)));
+    async send(asked) {
+      // A value becomes a term on the way out; a term is written as it stands.
+      if (asked.type === "ETF") await node.send(pid, toTerm(asked.value, (process) => node.pidOf(process)));
+      else await sendRaw(asked.body);
     },
-    async sendRaw(body) {
-      await node.send(pid, forWire(body, (handle) => node.pidOf(handle)));
-    },
+    sendRaw,
     monitor: watch,
     async kill() {
       await node.kill(pid);
@@ -213,21 +232,28 @@ export function processAt(pid: PidTerm, node: ErlangNode): ErlangProcess {
       });
     },
   };
+  return handle;
 }
 
-/** A process of another node, by the name its node registered. */
-export function processNamed(ref: NodeRef, name: string, node: ErlangNode): ErlangNamedProcess {
-  return {
+/** A process of another node, by the name its node registered; `from` is the process a `{6}` says sent it. */
+export function processNamed(ref: NodeRef, name: string, node: ErlangNode, from: TermSender): ErlangNamedProcess {
+  const sendRaw = (body: VisibleTerm): Promise<void> =>
+    node.sendReg(name, ref, forWire(body, (handle) => node.pidOf(handle)), from);
+  const handle: ErlangNamedProcess = {
+    ...unmoved,
+    get state() {
+      return { far: handle };
+    },
     ref,
     name,
-    async send(body, from) {
-      await node.sendReg(name, ref, toTerm(body, (handle) => node.pidOf(handle)), from);
+    async send(asked) {
+      if (asked.type === "ETF") await node.sendReg(name, ref, toTerm(asked.value, (p) => node.pidOf(p)), from);
+      else await sendRaw(asked.body);
     },
-    async sendRaw(body, from) {
-      await node.sendReg(name, ref, forWire(body, (handle) => node.pidOf(handle)), from);
-    },
+    sendRaw,
     monitor: () => node.watchName(ref, name),
   };
+  return handle;
 }
 
 /** An address as one line, for a message that names one. */

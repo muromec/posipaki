@@ -74,7 +74,7 @@ export type ReleaseHook = (id: number) => void;
 export type RemoteMessage<OutMsg extends Message = Message> = (msg: OutMsg, fromName: string) => void;
 
 export class RemoteProcess<InMsg extends Message = Message, OutMsg extends Message = Message>
-  implements RemoteProcessRef<InMsg, OutMsg> {
+  implements RemoteProcessRef<InMsg, OutMsg, Record<string, unknown>> {
   /** The name the far side knows it by. */
   readonly pname: string;
   /** The id this connection knows it by — the far side's own, since it is the
@@ -419,7 +419,13 @@ export class RemoteProcess<InMsg extends Message = Message, OutMsg extends Messa
   /** Hand the far process a message. */
   send(msg: InMsg): void {
     this.pvtRequireAskable();
-    this.pvtSend({ $msg: { fromName: this.pvtFromName, body: msg } }, this.ref.id);
+    this.sendRaw({ $msg: { fromName: this.pvtFromName, body: msg } });
+  }
+
+  /** A frame of this protocol, addressed to the far process as it stands. */
+  sendRaw(frame: Record<string, unknown>): void {
+    this.pvtRequireAskable();
+    this.pvtSend(frame, this.ref.id);
   }
 
   /** Subscribe to what it says, or to what it holds.  Asking here is asking the far

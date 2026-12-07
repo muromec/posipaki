@@ -53,6 +53,9 @@ const peer = (address: PidTerm): ErlangProcess => ({
   pid: address,
   send: async () => undefined,
   sendRaw: async () => undefined,
+  stop: async () => undefined,
+  isConnected: () => true,
+  hasEnded: () => false,
   monitor: () => new Promise(() => undefined),
   kill: async () => undefined,
   link: async () => undefined,
@@ -129,8 +132,8 @@ describe("a process of another node", () => {
 
     // `{6, From, '', Name}` carries a sender, and the caller says who is sending.
     const sender = await Sender.spawn(undefined);
-    const named = processNamed(nodeRef("robot", "192.168.88.20"), "relay", erlang);
-    await named.sendRaw(atom("hi"), sender);
+    const named = processNamed(nodeRef("robot", "192.168.88.20"), "relay", erlang, sender);
+    await named.sendRaw(atom("hi"));
     expect(called).toEqual(["send", "sendReg"]);
   });
 
@@ -143,8 +146,18 @@ describe("a process of another node", () => {
 
     // `{3, …}` and `{1, …}` carry pids, so a name has no pid to be exited or linked by: there is nothing to refuse at
     // runtime, and no such method on the type.
-    const named = processNamed(nodeRef("robot", "192.168.88.20"), "relay", erlang);
-    expect(Object.keys(named).sort()).toEqual(["monitor", "name", "ref", "send", "sendRaw"]);
+    const named = processNamed(nodeRef("robot", "192.168.88.20"), "relay", erlang, sender);
+    expect(Object.keys(named).sort()).toEqual([
+      "hasEnded",
+      "isConnected",
+      "monitor",
+      "name",
+      "ref",
+      "send",
+      "sendRaw",
+      "state",
+      "stop",
+    ]);
   });
 
   it("writes a sender as a pid: one over there as it stands, a process of this side minted", async () => {

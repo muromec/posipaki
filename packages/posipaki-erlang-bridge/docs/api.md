@@ -64,10 +64,11 @@ asked. A local process may be one of the parameters: it crosses as its pid, whic
 somewhere to answer.
 
 An `ETF {value}` is written to the far process as that value, and an `ETF_RAW {body}` as the term it carries: the same
-two messages a served process is handed, in the other direction. The actor is `remoteActor` from `posipaki/remote` over a
-handle the finder builds from the far process: the finder mints the address this side serves at with `node.pidOf`, and
-ends the actor when the far process ends, with the same reason. Nothing comes out of it: a term says where its answer
-goes, so the value puts `this.self` inside it and the answer arrives at that process.
+two messages a served process is handed, in the other direction. `ErlangProcess` and `ErlangNamedProcess` are handles in
+the sense `posipaki/remote` means: `send` takes one of those messages, `sendRaw` writes a term, and the actor over them is
+`remoteActor`. The finder mints the address this side serves at with `node.pidOf`, and ends the actor when the far process
+ends, with the same reason. Nothing comes out of it: a term says where its answer goes, so the value puts `this.self`
+inside it and the answer arrives at that process.
 
 ```
 const remote = await this.fork(makeErlangRef({ node: where, process: "watcher" }));

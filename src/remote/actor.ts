@@ -16,19 +16,25 @@ import type { ProcessHandle } from "./process-ref.js";
 /**
  * What a process on the far side offers the actor standing in for it.
  *
- * A handle sends to the process, and reports what it holds, what it says and that it
+ * A handle sends to the process and reports what it holds, what it says and that it
  * ended.  The connection behind it, and the words it puts on the wire, are the handle's
  * own.
  */
-export interface RemoteProcessRef<InMsg extends Message = Message, OutMsg extends Message = Message> {
-  /** What the far side last said it holds, or null before the first word. */
-  readonly state: Record<string, unknown> | null;
-  /** One message to the process; a handle whose medium answers with a promise returns it. */
+export interface RemoteProcessRef<
+  InMsg extends Message = Message,
+  OutMsg extends Message = Message,
+  Raw = never,
+> {
+  /** What the far side last said it holds.  A handle whose medium reports no state leaves it out. */
+  readonly state?: Record<string, unknown> | null;
+  /** One message to the process, in the words the application speaks. */
   send(msg: InMsg): void | Promise<void>;
-  /** What the process says, once it has been asked to. */
-  subscribe(channel: "message", cb: (msg: OutMsg, fromName: string) => void): () => void;
+  /** The same message after the protocol has made it: a term, a frame.  `send` writes one of these. */
+  sendRaw(raw: Raw): void | Promise<void>;
+  /** What the process says.  Left out by a handle whose medium reports nothing back. */
+  subscribe?(channel: "message", cb: (msg: OutMsg, fromName: string) => void): () => void;
   /** A word that its state changed; `state` is what it holds now. */
-  subscribe(channel: "state", cb: () => void): () => void;
+  subscribe?(channel: "state", cb: () => void): () => void;
   /** Asks the far side to stop it; settles when there is nothing left to wait for. */
   stop(): Promise<void>;
   /** Whether this handle can still reach the process. */
@@ -56,26 +62,29 @@ export interface RemoteHost {
   exit(reason?: unknown): void;
 }
 
-/** The handle for a process, and what closing the thing behind it takes. */
-export interface RemoteOpening<InMsg extends Message, OutMsg extends Message> {
-  readonly ref: RemoteProcessRef<InMsg, OutMsg>;
+/** A handle for a process, and what closing the thing behind it takes. */
+export interface RemoteOpening<InMsg extends Message, OutMsg extends Message, Raw = never> {
+  readonly ref: RemoteProcessRef<InMsg, OutMsg, Raw>;
   /** Runs when the actor is over: the connection, and whatever else the finder opened. */
   close?(): void | Promise<void>;
 }
 
 /** What a remote actor is built from. */
-export interface RemoteActorSpec<Args, InMsg extends Message, OutMsg extends Message> {
+export interface RemoteActorSpec<Args, InMsg extends Message, OutMsg extends Message, Raw = never> {
   /** The name the actor gets in the tree. */
   name: string;
   /** Reaches the process, once, from setup.  A throw fails the start with its sentence. */
-  find(args: Args, host: RemoteHost): RemoteOpening<InMsg, OutMsg> | Promise<RemoteOpening<InMsg, OutMsg>>;
+  find(
+    args: Args,
+    host: RemoteHost,
+  ): RemoteOpening<InMsg, OutMsg, Raw> | Promise<RemoteOpening<InMsg, OutMsg, Raw>>;
 }
 
 /** The state a remote actor holds: the far process's, and what it takes to let go of it. */
-export interface RemoteState<State, InMsg extends Message, OutMsg extends Message> {
+export interface RemoteState<State, InMsg extends Message, OutMsg extends Message, Raw = never> {
   public: State;
   private: {
-    ref: RemoteProcessRef<InMsg, OutMsg>;
+    ref: RemoteProcessRef<InMsg, OutMsg, Raw>;
     close?: () => void | Promise<void>;
   };
 }
@@ -91,12 +100,13 @@ export function remoteActor<
   State,
   InMsg extends Message,
   OutMsg extends Message,
+  Raw = never,
   Handlers extends HandlerOptions<InMsg> = HandlerOptions<InMsg>,
   R extends ReflectionOptions = ReflectionOptions,
 >(
-  spec: RemoteActorSpec<Args, InMsg, OutMsg>,
+  spec: RemoteActorSpec<Args, InMsg, OutMsg, Raw>,
 ): ActorDefinition<Args, State, InMsg, OutMsg, R> {
-  const def = defineActor<Args, RemoteState<State, InMsg, OutMsg>, InMsg, OutMsg, {}, Handlers, R>({
+  const def = defineActor<Args, RemoteState<State, InMsg, OutMsg, Raw>, InMsg, OutMsg, {}, Handlers, R>({
     name: spec.name,
     handlers: {} as Handlers,
     async setup(args: Args) {
@@ -124,21 +134,27 @@ export function remoteActor<
       };
       const opening = await spec.find(args, host);
       const ref = opening.ref;
-      const currentState: Record<string, unknown> = {};
+      // What it holds is the actor's state from the first word, and a handle that had
+      // something to say when it was made has already said it.
+      const currentState: Record<string, unknown> = { ...(ref.state ?? {}) };
       let started: (() => void) | null = null;
       const start = new Promise<void>((resolve) => {
         started = resolve;
       });
-      ref.subscribe("state", () => {
-        Object.assign(currentState, ref.state ?? {});
-        host.notify();
-        started?.();
-        started = null;
-      });
-      ref.subscribe("message", (msg) => {
-        host.emit(msg);
-      });
-      await start;
+      // A handle whose medium reports nothing back leaves the subscriptions out, and
+      // there is nothing to wait for: it is what it is.
+      if (ref.subscribe !== undefined) {
+        ref.subscribe("state", () => {
+          Object.assign(currentState, ref.state ?? {});
+          host.notify();
+          started?.();
+          started = null;
+        });
+        ref.subscribe("message", (msg) => {
+          host.emit(msg);
+        });
+        await start;
+      }
       return { public: currentState as State, private: { ref, close: opening.close } };
     },
     async onMessage(msg: InMsg): Promise<HookResult> {

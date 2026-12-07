@@ -15,10 +15,11 @@ type Pong = { type: "PONG"; n: number } & Message;
 type Held = { at: number };
 
 /** A process on the far side, as a handle: the two streams, its end, and what it was sent. */
-class FarProcess implements RemoteProcessRef<Ping, Pong> {
+class FarProcess implements RemoteProcessRef<Ping, Pong, Record<string, unknown>> {
   readonly pname = "remote:far";
   state: Record<string, unknown> | null = null;
   readonly sent: Ping[] = [];
+  readonly frames: Array<Record<string, unknown>> = [];
   stops = 0;
   ended = false;
 
@@ -45,6 +46,10 @@ class FarProcess implements RemoteProcessRef<Ping, Pong> {
 
   send(msg: Ping): void {
     this.sent.push(msg);
+  }
+
+  sendRaw(frame: Record<string, unknown>): void {
+    this.frames.push(frame);
   }
 
   subscribe(channel: "message", cb: (msg: Pong, fromName: string) => void): () => void;
@@ -189,5 +194,28 @@ describe("an actor over a handle", () => {
 
     expect(far.stops).toBe(1);
     expect(closed).toEqual([1]);
+  });
+  it("starts at once from a handle that reports nothing back", async () => {
+    // The erlang process is this shape: it sends, and nothing it says comes back
+    // through the handle.
+    const said: Ping[] = [];
+    const far: RemoteProcessRef<Ping, Pong> = {
+      state: { at: 3 },
+      send: (msg) => {
+        said.push(msg);
+      },
+      sendRaw: () => undefined,
+      stop: async () => undefined,
+      isConnected: () => true,
+      hasEnded: () => false,
+    };
+    const def = remoteActor<undefined, Held, Ping, Pong>({ name: "quiet", find: () => ({ ref: far }) });
+    const proc = await def.spawn(undefined);
+
+    expect(proc.state).toEqual({ at: 3 });
+
+    proc.send({ type: "PING", n: 9 });
+    await until(() => said.length === 1, "the message reaches the quiet process");
+    await proc.stop();
   });
 });

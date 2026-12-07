@@ -46,7 +46,7 @@ const Answerer = defineActor({
       const to = namedIn(asked.body);
       if (to === undefined) return;
       // An answer is a send of the actor's own, to the process the term names: nothing emits.
-      await to.send([this.self, Buffer.from("done")]);
+      await to.send({ type: "ETF", value: [this.self, Buffer.from("done")] });
     },
   },
 });

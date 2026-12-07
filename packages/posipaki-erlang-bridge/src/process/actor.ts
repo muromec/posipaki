@@ -20,10 +20,10 @@ import {
   processNamed,
   type ErlangNamedProcess,
   type ErlangProcess,
+  type ErlangSend,
   type Start,
   type VisibleTerm,
 } from "./processes.ts";
-import type { Value } from "../etf/values.ts";
 
 /** Where a process on another node is: the node, and the name that node registered it under. */
 export interface ErlangAddress {
@@ -48,27 +48,13 @@ export interface ErlangFound {
 export interface ErlangSpec<Args> {
   readonly name: string;
   /** Called once, when the actor starts. A throw fails the start with its sentence. */
-  find(args: Args): ErlangFound | Promise<ErlangFound>;
+  find(args: Args, host: RemoteHost): ErlangFound | Promise<ErlangFound>;
 }
 
 /** What a parent reads of one: the process or the name it stands for. */
 export interface ErlangPublic {
   readonly far: ErlangProcess | ErlangNamedProcess;
 }
-
-/**
- * `ETF` as this side composes it: a value to write.
- *
- * The inbound `EtfValue` carries the term beside the value, because the node has both when a wire message arrives. A
- * caller has only the value, so `raw` is not part of this direction.
- */
-export interface ErlangValue {
-  type: "ETF";
-  value: Value;
-}
-
-/** What an actor standing for a process takes: the two messages a served process is handed, in the other direction. */
-export type ErlangSend = ErlangValue | EtfTerm;
 
 /**
  * An actor over one process on another node.
@@ -79,10 +65,10 @@ export type ErlangSend = ErlangValue | EtfTerm;
 export function erlangActor<Args>(
   spec: ErlangSpec<Args>,
 ): ActorDefinition<Args, ErlangPublic, ErlangSend, never, {}> {
-  return remoteActor<Args, ErlangPublic, ErlangSend, never>({
+  return remoteActor<Args, ErlangPublic, ErlangSend, never, VisibleTerm>({
     name: spec.name,
     async find(args: Args, host: RemoteHost) {
-      const { node, far } = await spec.find(args);
+      const { node, far } = await spec.find(args, host);
       // An address of this side: a send to a registered name says who sent it, and this is the pid that says it.
       node.pidOf(host.self);
       // It stands for a process: when that process ends, so does this one, with the same reason. A name ends with the
@@ -91,59 +77,19 @@ export function erlangActor<Args>(
       // the one its start fails with.
       const watch = await far.monitor();
       void watch.ended.then((reason: VisibleTerm) => host.exit(reason));
-      return { ref: erlangHandle(far, host.self, watch.ended) };
+      return { ref: far };
     },
   });
-}
-
-/**
- * A process on another node as a handle for the wrapper: a message says a value, or carries a term.
- *
- * Nothing arrives through it. A term addressed to this side is routed by the node, and a process over there holds
- * nothing this side mirrors.
- */
-function erlangHandle(
-  far: ErlangProcess | ErlangNamedProcess,
-  sender: AnyProcess,
-  ended: Promise<VisibleTerm>,
-): RemoteProcessRef<ErlangSend, never> {
-  let gone = false;
-  void ended.then(() => {
-    gone = true;
-  });
-  return {
-    state: { far },
-    async send(asked: ErlangSend) {
-      // A value becomes a term on the way out, with this side's pids for the processes it names.
-      if (asked.type === "ETF") {
-        if ("pid" in far) await far.send(asked.value);
-        else await far.send(asked.value, sender);
-        return;
-      }
-      // `{6}` names its sender and `{2}` has no slot for one: which verb goes out depends on what this stands for.
-      if ("pid" in far) await far.sendRaw(asked.body);
-      else await far.sendRaw(asked.body, sender);
-    },
-    subscribe(channel, cb) {
-      // The one word there is: it holds nothing this side mirrors, and the actor's setup waits for it.
-      if (channel === "state") queueMicrotask(() => (cb as () => void)());
-      return () => {};
-    },
-    // A STOP ends this actor; the process over there is not told.
-    stop: async () => {},
-    isConnected: () => !gone,
-    hasEnded: () => gone,
-  };
 }
 
 /** A process another node knows by name, with the address written where the definition is. */
 export function makeErlangRef(address: ErlangAddress): ActorDefinition<undefined, ErlangPublic, ErlangSend, never, {}> {
-  return erlangActor({ name: address.process, find: () => named(address) });
+  return erlangActor({ name: address.process, find: (_args, host) => named(address, host.self) });
 }
 
 /** The same actor, with the address in the args it is forked with. */
 export function makeErlangConnect(): ActorDefinition<ErlangAddress, ErlangPublic, ErlangSend, never, {}> {
-  return erlangActor<ErlangAddress>({ name: "erlang", find: named });
+  return erlangActor<ErlangAddress>({ name: "erlang", find: (address, host) => named(address, host.self) });
 }
 
 /** A function started on another node, with the args it is forked with as that function's parameters. */
@@ -160,10 +106,10 @@ export function makeErlangFactory(
 }
 
 /** A process another node knows by name: the address a ref and a connect actor are both built for. */
-async function named(address: ErlangAddress): Promise<ErlangFound> {
+async function named(address: ErlangAddress, from: AnyProcess): Promise<ErlangFound> {
   // Through the instance, not a module table: a test that builds its own instance gets its own node.
   const node = await erlangNode();
-  return { node, far: processNamed(address.node, address.process, node) };
+  return { node, far: processNamed(address.node, address.process, node, from) };
 }
 
 /** `there-spawner/1` as the call it names, refused when the parameters given are not the arity it states. */

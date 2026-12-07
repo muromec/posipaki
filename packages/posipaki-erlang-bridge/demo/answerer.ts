@@ -37,11 +37,11 @@ export const Answerer = defineActor({
   methods: {
     /** Answers `hi`, with the pid this process answers at and what it says back. */
     async hi(to: ErlangProcess): Promise<void> {
-      await to.send([Symbol.for("hi"), this.self, "answering"]);
+      await to.send({ type: "ETF", value: [Symbol.for("hi"), this.self, "answering"] });
     },
     /** Answers `whois` with the pid a peer monitors this process by. */
     async whois(to: ErlangProcess): Promise<void> {
-      await to.send([Symbol.for("whois"), this.self]);
+      await to.send({ type: "ETF", value: [Symbol.for("whois"), this.self] });
     },
   },
   handlers: {
