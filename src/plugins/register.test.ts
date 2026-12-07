@@ -67,14 +67,14 @@ describe("registerAs", () => {
     expect(activePosipaki().registry.whereis("the-router")).toBe(null);
   });
 
-  it("ends the actor when the name reads as a tree path", async () => {
+  it("takes a name that reads as a tree path, which is what a fork's own name is", async () => {
     setActivePosipaki(createPosipaki());
 
-    const doomed = await AsTheRouter("root:router").spawn({});
-    await doomed.wait();
+    const named = await AsTheRouter("root:router").spawn({});
+    await named.ready();
 
-    expect((doomed.exitReason as Error).message).toMatch(/reads as a tree path/);
-    expect(activePosipaki().registry.registered()).toEqual([]);
+    expect(activePosipaki().registry.whereis("root:router")).toBe(named);
+    await named.stop();
   });
 
   it("leaves an actor without the plugin out of the registry", async () => {

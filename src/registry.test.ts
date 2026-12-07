@@ -77,12 +77,12 @@ describe("a registry", () => {
     await router.stop();
   });
 
-  it("refuses a name that reads as a tree path", async () => {
+  it("takes a name that reads as a tree path, which is the name a fork already has", async () => {
     const registry = createPosipaki().registry;
     const router = await Idle.spawn({}, { name: "router" });
 
-    expect(() => registry.register("root:router", router)).toThrow(/reads as a tree path/);
-    expect(registry.registered()).toEqual([]);
+    registry.register("root:router", router);
+    expect(registry.whereis("root:router")).toBe(router);
     await router.stop();
   });
 

@@ -1,8 +1,8 @@
 // ── registry ─────────────────────────────────────────────────────────────
 //
 // The names an instance answers to: one table, one owner.  A process holds at most one name at a
-// time, and a name that reads as a tree path is refused, because the two would be confused by a
-// reader that knows the tree.
+// time, and a name is whatever the caller states — a tree path included, since that is the name a
+// forked actor already has.
 
 import type { AnyProcess } from "./process.async.js";
 
@@ -23,9 +23,6 @@ export function createRegistry(): Registry {
 
   return {
     register(name, process) {
-      if (name.includes(":")) {
-        throw new Error(`a name cannot contain ':', and '${name}' reads as a tree path`);
-      }
       const holder = byName.get(name);
       if (holder !== undefined && holder !== process) {
         throw new Error(`'${name}' is held by ${holder.pname}; unregister it first`);
