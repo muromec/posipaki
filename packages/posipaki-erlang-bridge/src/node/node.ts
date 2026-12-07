@@ -48,7 +48,7 @@ import {
   type TermSender,
   type VisibleTerm,
 } from "../process/processes.ts";
-import { atom, binary, integer, list, reference, render, tuple, type Term } from "../etf/terms.ts";
+import { atom, binary, integer, isTerm, list, reference, render, tuple, type Term } from "../etf/terms.ts";
 import { toValue, type Value } from "../etf/values.ts";
 import { withTimeout } from "../timeout.ts";
 
@@ -980,12 +980,6 @@ function reasonOf(end: unknown): Term {
   if (typeof end === "string") return binary(Buffer.from(end, "utf8"));
   return failureTerm(end);
 }
-/** Whether a value is an ETF term: what an actor ends with when it means to say a term as its reason. */
-function isTerm(value: unknown): value is Term {
-  if (typeof value !== "object" || value === null) return false;
-  return typeof Reflect.get(value, "kind") === "string";
-}
-
 /**
  * The failure a process died of, as another node reads it: `{error, Message}`.
  *

@@ -57,6 +57,12 @@ export function isRawEtf(value: unknown): value is Term {
   return typeof value === "object" && value !== null && Reflect.get(value, RAW) === true;
 }
 
+/** Whether a value is an ETF term.  The check is shallow: an object with a string `kind`. */
+export function isTerm(value: unknown): value is Term {
+  if (typeof value !== "object" || value === null) return false;
+  return typeof Reflect.get(value, "kind") === "string";
+}
+
 /** An atom. */
 export function atom(name: string): Term {
   return rawEtf({ kind: "atom", name });

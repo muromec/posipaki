@@ -22,6 +22,7 @@ export {
   map,
   pid,
   render,
+  isTerm,
   TermReader,
   tuple,
   write,
