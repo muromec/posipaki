@@ -261,9 +261,9 @@ whose handlers drive a proxy:
 
 Those four steps are two halves, and `remoteClient` is the first one.  The second is
 `remoteActor({name, find})`, which builds an actor around any handle that satisfies
-`RemoteProcessRef` — a name, a send, the two streams, an end, and the two questions
-`isConnected` and `hasEnded`.  Both are exported from `posipaki/remote`, so a transport
-with no frame channel of ours builds the same actor around its own handle.
+`RemoteProcessRef`: a send, the two streams, a way to be asked to stop, and the two
+questions `isConnected` and `hasEnded`.  Both are exported from `posipaki/remote`, so a
+transport with no frame channel of ours builds the same actor around its own handle.
 
 `options.onChannel(channel, ctx)` is called once the channel is up, with the connection the proxy
 holds: the client side's way to send and read frames.  Its return value is a cleanup, run when the

@@ -10,30 +10,26 @@ import { stopPropagation } from "../hooks.js";
 import type { HookResult } from "../hooks.js";
 import type { ActorDefinition, HandlerOptions, ReflectionOptions } from "../actor-types.js";
 import type { FrameChannel, Message } from "../types.js";
+import type { AnyProcess } from "../process.async.js";
 import type { ProcessHandle } from "./process-ref.js";
-import type { RemoteExit } from "./remote-process.js";
 
 /**
  * What a process on the far side offers the actor standing in for it.
  *
- * A handle names the process, sends to it, and reports what it holds, what it says and
- * that it ended.  The connection behind it, and the words it puts on the wire, are the
- * handle's own.
+ * A handle sends to the process, and reports what it holds, what it says and that it
+ * ended.  The connection behind it, and the words it puts on the wire, are the handle's
+ * own.
  */
 export interface RemoteProcessRef<InMsg extends Message = Message, OutMsg extends Message = Message> {
-  /** The name the far side knows the process by. */
-  readonly pname: string;
   /** What the far side last said it holds, or null before the first word. */
   readonly state: Record<string, unknown> | null;
-  /** One message to the process. */
-  send(msg: InMsg): void;
+  /** One message to the process; a handle whose medium answers with a promise returns it. */
+  send(msg: InMsg): void | Promise<void>;
   /** What the process says, once it has been asked to. */
   subscribe(channel: "message", cb: (msg: OutMsg, fromName: string) => void): () => void;
   /** A word that its state changed; `state` is what it holds now. */
   subscribe(channel: "state", cb: () => void): () => void;
-  /** Settles with the end the far side reported, and rejects when the connection goes first. */
-  wait(): Promise<RemoteExit>;
-  /** Asks the far side to stop it; settles when its end has crossed back. */
+  /** Asks the far side to stop it; settles when there is nothing left to wait for. */
   stop(): Promise<void>;
   /** Whether this handle can still reach the process. */
   isConnected(): boolean;
@@ -46,8 +42,8 @@ export interface RemoteHost {
   /** The name of this process in the tree, which is the name the far side serves it under. */
   readonly pname: string;
   readonly parentName: string | null;
-  /** This side's own end of the connection, so the table can name it. */
-  readonly self: ProcessHandle;
+  /** This process, as a handle: what the table binds the near root to, and what a node mints a pid for. */
+  readonly self: AnyProcess;
   /** The connection this process holds; set where the wire is made. */
   connection: FrameChannel | null;
   /** The surface the far side's methods are installed on. */
@@ -80,7 +76,6 @@ export interface RemoteState<State, InMsg extends Message, OutMsg extends Messag
   public: State;
   private: {
     ref: RemoteProcessRef<InMsg, OutMsg>;
-    exitPromise: Promise<{ code: number | null; state: State }>;
     close?: () => void | Promise<void>;
   };
 }
@@ -109,7 +104,7 @@ export function remoteActor<
       const host: RemoteHost = {
         pname: where.pname,
         parentName: where.parentName,
-        self: where,
+        self: this.self,
         get connection() {
           return where.connection;
         },
@@ -143,12 +138,8 @@ export function remoteActor<
       ref.subscribe("message", (msg) => {
         host.emit(msg);
       });
-      const exitPromise: Promise<{ code: number | null; state: State }> = ref.wait().then(
-        (exit) => ({ code: exit.code, state: exit.state as State }),
-        () => ({ code: null, state: currentState as State }),
-      );
       await start;
-      return { public: currentState as State, private: { ref, exitPromise, close: opening.close } };
+      return { public: currentState as State, private: { ref, close: opening.close } };
     },
     async onMessage(msg: InMsg): Promise<HookResult> {
       const { ref } = this.state.private;
@@ -156,11 +147,12 @@ export function remoteActor<
       return stopPropagation();
     },
     async onStopRequested() {
-      const { ref, exitPromise } = this.state.private;
+      const { ref } = this.state.private;
+      // Asking the process to stop is what a holder acts on; a handle whose medium
+      // answers says when there is nothing left to wait for.
       if (ref.isConnected() && !ref.hasEnded()) {
-        void ref.stop().catch(() => undefined);
+        await ref.stop().catch(() => undefined);
       }
-      await exitPromise;
       this.agreeToStop();
     },
     async afterEnd() {
