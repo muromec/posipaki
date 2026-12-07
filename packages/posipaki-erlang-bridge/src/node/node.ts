@@ -72,6 +72,16 @@ export interface EtfValue {
   raw: VisibleTerm;
 }
 
+/** Whether a message is a term. */
+export function isEtfTerm(message: unknown): message is EtfTerm {
+  return typeof message === "object" && message !== null && Reflect.get(message, "type") === "ETF_RAW";
+}
+
+/** Whether a message is a value. */
+export function isEtfValue(message: unknown): message is EtfValue {
+  return typeof message === "object" && message !== null && Reflect.get(message, "type") === "ETF";
+}
+
 /** A watch another node set on a process of this node, until the process ends or the node cancels it. */
 interface PeerWatch {
   /** The address the node used: a pid, or a name. The answer carries this, not the pid it resolved to. */
@@ -960,10 +970,6 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
   return made;
 }
 
-/** Whether an out-message of a served process is a term to send. Its EXIT arrives on the same channel. */
-function isAnswer(message: Message): message is EtfTerm {
-  return message.type === "ETF_RAW";
-}
 
 /** How an address reads in a refusal. */
 function described(control: Control): string {

@@ -5,7 +5,7 @@
 //
 // Nothing is guessed: a shape with no value form is refused with a sentence rather than flattened into one.
 
-import type { AnyProcess } from "posipaki";
+import { isProcess, type AnyProcess } from "posipaki";
 
 import type { ErlangProcess, VisibleTerm } from "../process/processes.ts";
 import { atom, binary, integer, isRawEtf, list, map as mapTerm, tuple, type Term } from "./terms.ts";
@@ -28,11 +28,6 @@ export type Value =
   | ErlangProcess
   /** A term built as one: what a helper returns, written as it stands rather than converted. */
   | Term;
-
-/** Whether a process is one of this side's, by the name every posipaki process has. */
-function isOurs(value: object): value is AnyProcess {
-  return "pname" in value;
-}
 
 /** The value a term is read as. */
 export function toValue(term: VisibleTerm): Value {
@@ -79,7 +74,7 @@ export function toTerm(value: Value, pidOf: (process: AnyProcess) => Term): Term
   }
   if (Array.isArray(value)) return tuple(...(value as readonly Value[]).map((item) => toTerm(item, pidOf)));
   if (typeof value === "object" && value !== null) {
-    if (isOurs(value)) return pidOf(value);
+    if (isProcess(value)) return pidOf(value);
     if ("pid" in value) return (value as ErlangProcess).pid;
   }
   throw new Error(`${typeof value} has no term form: send it with sendRaw`);

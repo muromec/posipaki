@@ -8,11 +8,11 @@
 
 import { Process, spawn } from "./process.js";
 import { runDispatch } from "./util.js";
-import { AsyncProcess, spawnAsync, runDispatchAsync } from "./process.async.js";
+import { AsyncProcess, spawnAsync, runDispatchAsync, isProcess } from "./process.async.js";
 import { asyncify } from "./adapters.js";
 
 export { Process, spawn, runDispatch };
-export { AsyncProcess, spawnAsync, runDispatchAsync, asyncify };
+export { AsyncProcess, spawnAsync, runDispatchAsync, asyncify, isProcess };
 export type { AnyProcess } from "./process.async.js";
 
 export type {

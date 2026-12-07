@@ -7,7 +7,7 @@
 import { defineActor, defineMessages } from "posipaki";
 
 import type { EtfValue } from "../src/node/node.ts";
-import { isRemoteProcess, show, type ErlangProcess } from "../src/process/processes.ts";
+import { isErlangProcess, show, type ErlangProcess } from "../src/process/processes.ts";
 import type { Value } from "../src/etf/values.ts";
 import { erlangNamed } from "../src/index.ts";
 
@@ -23,7 +23,7 @@ function askIn(body: Value): Ask | null {
   if (!Array.isArray(body)) return null;
   const [opcode, from] = body;
   if (opcode !== Symbol.for("hi") && opcode !== Symbol.for("whois")) return null;
-  return from !== undefined && isRemoteProcess(from) ? { opcode: opcode.description as "hi" | "whois", from } : null;
+  return from !== undefined && isErlangProcess(from) ? { opcode: opcode.description as "hi" | "whois", from } : null;
 }
 
 /** Answers the process the term names, or ends. */

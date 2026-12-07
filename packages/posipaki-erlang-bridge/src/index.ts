@@ -76,7 +76,8 @@ export {
   processTerm,
   remoteTerm,
   show,
-  isRemoteProcess,
+  isErlangProcess,
+  isNamedProcess,
   type LocalProcess,
   type RemoteInTerm,
   type ErlangProcess,
@@ -99,6 +100,8 @@ export {
 export {
   startNode,
   type ErlangNode,
+  isEtfTerm,
+  isEtfValue,
   type EtfTerm,
   type EtfValue,
   type NodeOptions,

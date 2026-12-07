@@ -152,11 +152,6 @@ export interface ErlangProcess {
   wait(): Promise<VisibleTerm>;
 }
 
-/** Whether a value is a process of another node. */
-export function isRemoteProcess(value: Value): value is ErlangProcess {
-  return typeof value === "object" && value !== null && "pid" in value;
-}
-
 /**
  * A process on another node, by the name its node registered.
  *
@@ -173,6 +168,16 @@ export interface ErlangNamedProcess {
   sendRaw(body: VisibleTerm, from: TermSender): Promise<void>;
   /** A watch on the name. `{19}` may carry a name, and the answer names the pid it resolved to. */
   monitor(): Promise<Watch>;
+}
+
+/** Whether a value is a process of another node, by the pid it carries. */
+export function isErlangProcess(value: unknown): value is ErlangProcess {
+  return typeof value === "object" && value !== null && "pid" in value;
+}
+
+/** Whether a value is a process of another node that its node knows by name. */
+export function isNamedProcess(value: unknown): value is ErlangNamedProcess {
+  return typeof value === "object" && value !== null && "name" in value && "ref" in value;
 }
 
 /** A sender a term may name: a process of this side, or one over there. */
