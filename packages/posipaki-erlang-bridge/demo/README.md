@@ -1,6 +1,6 @@
 # The demos
 
-Four small programs against a real Erlang node, and the Erlang node they talk to. Everything here runs from this folder.
+Three programs against a real Erlang node, and the Erlang node they talk to. Everything here runs from this folder.
 
 | file | what it is |
 | --- | --- |
@@ -35,7 +35,7 @@ hello hi
 ```
 
 `client.ts --to-node robot@somemachine --to hello_echo` asks a node on another machine, and another name on it. If nothing
-answers, the program says what to start — that is the whole failure mode.
+answers, the program says what to start.
 
 ## A process this node serves
 
@@ -65,8 +65,3 @@ posipaki@<this host>.<domain> answers answerer:start/0 and rpc:call; ^C stops it
 
 From a peer, `rpc:call` now answers `erlang:whereis/1` and friends, and a spawn request for `answerer:start/0` is
 answered with a pid instead of `noproc`.
-
-## What is not here
-
-No supervisor, no restart, no persistence: these are the two directions of the protocol and the actor layer over them.
-`docs/demo.md` is the long version, with the wire frames behind each step.

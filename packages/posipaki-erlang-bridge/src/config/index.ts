@@ -1,9 +1,8 @@
 // ── the configuration a runtime states ─────────────────────────────────────
 //
-// What a run says about its node, and the values a node is started with.  `ErlangConfig` allows "auto";
-// `ErlangLaunch` does not, and the settling happens in the pure functions below — explicit setting, then the
-// environment, then what this machine looks like.  The node itself is not here: whoever needs one starts it and
-// keeps it on the instance under `erlang.node`.
+// `ErlangConfig` is what a run states, and `"auto"` is a value it may leave to the machine.  `ErlangLaunch` is the same
+// settled, and `materialize` is the one place between them.  The node is not here: it is on the instance, under
+// `erlang.node`.
 
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -69,8 +68,8 @@ const RESOLV_CONF = "/etc/resolv.conf";
 /**
  * The domain a resolver configuration names, or nothing.
  *
- * This is the fact `erl -name` appends to the hostname, which is why a long name is discovered from it rather
- * than guessed from a reverse lookup — a PTR of a dynamic address is usually the provider's name.
+ * This is what `erl -name` appends to the hostname.  A reverse lookup is a different fact: the PTR of a dynamic address
+ * is usually the provider's name.
  */
 export function domainOf(resolvConf: string): string | undefined {
   for (const line of resolvConf.split("\n")) {
@@ -89,9 +88,8 @@ export function shortHost(kernel: string): string {
 /**
  * The name a node claims, from what a run stated and what the machine looks like.
  *
- * A stated name is used as it stands, or completed with this host when it carries none.  Nothing stated means
- * `posipaki` as a long name when this host has a domain, and the short one — with a warning — when it has none:
- * two runtimes on one machine can only collide by name, so a default nobody stated is news.
+ * A stated name is used as it stands, or completed with this host when it carries none.  Nothing stated means `posipaki`
+ * as a long name when this host has a domain, and the short one — with a warning — when it has none.
  */
 export function nameFrom(stated: string | undefined, kernel: string, resolvConf: string): string {
   if (stated !== undefined && stated !== "" && stated !== "auto") {
@@ -176,10 +174,10 @@ export function setCookie(value: string): void {
 }
 
 /**
+/**
  * The node this runtime runs, started the first time something asks.
  *
- * The start is kept as a promise on the instance, so two callers cannot start two nodes; a start that fails fails
- * every caller that awaits it, with the same sentence.
+ * The start is kept as a promise on the instance, so two callers cannot start two.
  */
 export function erlangNode(): Promise<ErlangNode> {
   const erlang = settings();
@@ -201,7 +199,7 @@ async function start(config: ErlangConfig = {}): Promise<ErlangNode> {
   });
 }
 
-/** What this runtime stated about its node: the live config, which a plugin reads before it acts. */
+/** What this runtime stated about its node, as it stands. */
 export function erlangConfig(): ErlangConfig {
   return settings().config ?? {};
 }
@@ -209,8 +207,7 @@ export function erlangConfig(): ErlangConfig {
 /**
  * States what this runtime's node is, merged into what it already holds.
  *
- * The two setters below are this with one field; everything else a run may want — `host`, `port`, `register`, `epmd`,
- * `rpc`, `connectMs` — is stated here, so no caller assigns to `instance.erlang.config` and gets the merge wrong.
+ * The name and the cookie have their own setters below; everything else a run may want is stated here.
  */
 export function setErlangConfig(config: ErlangConfig): void {
   settings().config = { ...settings().config, ...config };

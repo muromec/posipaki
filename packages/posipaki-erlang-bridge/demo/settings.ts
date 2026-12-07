@@ -1,8 +1,7 @@
-// ── what a run needs that the machine already knows ────────────────────────
+// ── what the demo shares with `erl` ────────────────────────────────────────
 //
-// `erl` claims a name from the host it runs on and reads `~/.erlang.cookie` without being told. A demo says the same
-// facts the same way: the cookie is the config entry's business, and a name only has to be short where a `-sname` node is
-// the peer.
+// The demo pairs with `erl -sname robot`, so its own node claims a short name.  Everything else about it is the config
+// entry's default.
 
 import { hostname } from "node:os";
 

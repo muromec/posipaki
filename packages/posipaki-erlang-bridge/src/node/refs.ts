@@ -1,7 +1,6 @@
 // ── a node, as it is named ─────────────────────────────────────────────────
 //
-// Nothing here has a runtime: what a reference is, and how a joined name is spelled, are the whole of the file.  A node
-// of another runtime is named, never held — `NodeRef` is that name and the host that answers for it.
+// A node of another runtime is named, never held: `NodeRef` is its name and the host that answers for it.
 
 import type { Term } from "../etf/terms.ts";
 

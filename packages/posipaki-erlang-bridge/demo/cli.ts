@@ -31,10 +31,8 @@ export const Cli = defineActor({
 
   async setup(args: CliArgs) {
     const peer = await this.fork(makeErlangRef({ node: args.node, process: args.processName }));
-    // What this run is about to do, said where a reader of the output sees it.
     console.log(`asking ${args.processName} on ${nodeName(args.node)}: "${TEXT}"`);
-    // The value names this process, and the layers turn it into an address on the way out and a handle on the way in:
-    // `toTerm` asks the node for a pid when it meets one, which is what serves this actor at that address.
+    // `this.self` crosses as the pid the answer is routed to: `toTerm` asks the node for one when it meets a process.
     await peer.send({ type: "ETF", value: [this.self, TEXT] });
     return { public: null, private: { args } };
   },

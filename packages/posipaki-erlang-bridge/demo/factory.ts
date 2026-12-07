@@ -3,10 +3,10 @@
  * A node another node may ask to start a process: `answerer:start/0` is exported here, so a spawn request —
  * `erlang:spawn_request/4`, or `rpc:call/4` — is answered with a pid instead of `noproc`.
  *
- *   node demo/factory.ts
+ *   node factory.ts
  *
- * This is the other half of serving: `demo/node.ts` is a process another node addresses, and this is one another node
- * starts. It serves until stopped: ^C is how it ends.
+ * `demo/node.ts` serves a process another node addresses; this serves one another node starts.
+ * It serves until stopped: ^C is how it ends.
  */
 
 import { erlangNode } from "../src/config/index.ts";

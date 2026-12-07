@@ -1,11 +1,8 @@
 // ── an actor with a name on the node ──────────────────────────────────────
 //
-// A name is how another node addresses a process: `registerProcess` puts one in the node's table, and the node forgets
-// it when the process holding it ends — so the name lives exactly as long as the actor, by construction rather than by
-// a teardown hook.
-//
-// The plugin is glue: it reads the node from the instance, registers the actor in it, and does not travel to children —
-// a child is not the process its parent named.
+// `registerProcess` puts the actor in the node's table, and the node forgets the name when the process holding it ends, so
+// the name lives exactly as long as the actor.  The plugin does not travel to children: a child is not the process its
+// parent named.
 
 import { markInheritable, mergeConfigs, type ActorPlugin } from "posipaki";
 

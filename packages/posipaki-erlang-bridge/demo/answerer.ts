@@ -1,12 +1,9 @@
 // ── the process a node is served by ─────────────────────────────────────────
-// What a served process looks like from inside: it is handed a value, it prints what it is, and it answers the process
-// the term itself named — not the one that asked — which is what makes an answer from one node reach a second one. It
-// never sees an address of its own.
 //
-// A term starts with its opcode, an ask and an answer alike, so `[Symbol.for("whois"), Pid]` asks and
-// `[Symbol.for("whois"), Pid]` answers. The opcodes this process answers are its methods, and `exit` — a symbol on its
-// own — ends it. Two of these facing each other would otherwise answer each other for ever: the same rule `robot.erl`
-// keeps.
+// It prints every term it is handed, and answers the process the term names rather than the one that asked: that is what
+// lets a node answer a question from another node.  A term starts with its opcode, so `[whois, Pid]` asks and
+// `[whois, Pid]` answers.  `hi` and `whois` are answered and `exit` ends the process, the same rule `robot.erl` keeps, so
+// two of these cannot answer each other for ever.
 
 import { defineActor, defineMessages } from "posipaki";
 
@@ -22,7 +19,7 @@ type Ask =
   | { opcode: "whois"; from: ErlangProcess }
   | { opcode: "exit" };
 
-/** Whether a value is a process on another node, which is what an ask names to be answered. */
+/** A process on another node: what an ask is answered by. */
 function isThere(value: Value): value is ErlangProcess {
   return typeof value === "object" && value !== null && "pid" in value;
 }
@@ -36,7 +33,7 @@ function askIn(body: Value): Ask | null {
   return from !== undefined && isThere(from) ? { opcode: opcode.description as "hi" | "whois", from } : null;
 }
 
-/** Says what it was asked, and does what the opcode asks: answers the process the term names, or ends. */
+/** Answers the process the term names, or ends. */
 export const Answerer = defineActor({
   name: "answerer",
   // Served under this name on the runtime's node: another node addresses it as `answerer`, and the name goes when the

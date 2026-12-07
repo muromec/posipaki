@@ -187,10 +187,9 @@ export interface ErlangNode {
    */
   pidOf(process: AnyProcess): PidTerm;
   /**
-   * Where a node listens, asked of the node itself.
+   * Where a node listens.
    *
-   * The default asks the mapper at `ref.host`; a runtime that finds nodes another way — a fixed port, a directory of its
-   * own — replaces this one function, which is why it is here and not in the options a node is started with.
+   * The default asks the mapper at `ref.host`; a runtime that finds nodes another way replaces this one function.
    */
   locate(ref: NodeRef): Promise<number>;
   /** The process a pid names here, or null for a pid this node does not serve. */
@@ -518,7 +517,6 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
   // A node of another runtime is named, never held: a reference turns into a connection the first time it is used, and
   // what this side remembers about another node is that table and nothing else.
 
-  /** What asks a node where it listens: the mapper at its host, unless the node was given another answer. */
   let locate = async (ref: NodeRef): Promise<number> =>
     epmdPort(await socketChannel({ host: ref.host, port: EPMD_PORT }), { host: ref.host, name: ref.node });
 
