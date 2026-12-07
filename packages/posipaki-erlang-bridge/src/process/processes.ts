@@ -192,11 +192,11 @@ export function senderPidOf(from: TermSender, pidOf: (process: AnyProcess) => Pi
   return "pname" in from ? pidOf(from) : from.pid;
 }
 
-/** A process of another node, by the pid it has. */
-/** What a handle answers that no message asks it: a STOP is this side's, and a process over there is reachable while the node is. */
+/** What both handles answer the same way: no term arrives through a handle, and nothing here hears it end. */
 const unmoved = {
-  /** A STOP ends the actor on this side; the process over there is not told. */
-  stop: async (): Promise<void> => undefined,
+  state: null,
+  /** What comes in is routed by the node, so a subscription here is answered and never called. */
+  subscribe: () => () => undefined,
   isConnected: (): boolean => true,
   hasEnded: (): boolean => false,
 };
@@ -205,12 +205,11 @@ const unmoved = {
 export function processAt(pid: PidTerm, node: ErlangNode): ErlangProcess {
   const watch = (): Promise<Watch> => node.watch(pid);
   const sendRaw = (body: VisibleTerm): Promise<void> => node.send(pid, forWire(body, (handle) => node.pidOf(handle)));
+  const kill = async (): Promise<void> => {
+    await node.kill(pid);
+  };
   const handle: ErlangProcess = {
     ...unmoved,
-    // A handle stands for the process itself, so what it holds is that process.
-    get state() {
-      return { far: handle };
-    },
     pid,
     async send(asked) {
       // A value becomes a term on the way out; a term is written as it stands.
@@ -219,9 +218,9 @@ export function processAt(pid: PidTerm, node: ErlangNode): ErlangProcess {
     },
     sendRaw,
     monitor: watch,
-    async kill() {
-      await node.kill(pid);
-    },
+    kill,
+    /** A STOP ends it there: `{3}` is the one verb this node has for that, and it is a kill. */
+    stop: kill,
     async link(process) {
       await node.link(node.pidOf(process), pid);
     },
@@ -241,9 +240,6 @@ export function processNamed(ref: NodeRef, name: string, node: ErlangNode, from:
     node.sendReg(name, ref, forWire(body, (handle) => node.pidOf(handle)), from);
   const handle: ErlangNamedProcess = {
     ...unmoved,
-    get state() {
-      return { far: handle };
-    },
     ref,
     name,
     async send(asked) {
@@ -252,11 +248,15 @@ export function processNamed(ref: NodeRef, name: string, node: ErlangNode, from:
     },
     sendRaw,
     monitor: () => node.watchName(ref, name),
+    // A name is resolved by the node holding it: this side never has the pid `{3}` needs.
+    stop: async () => {
+      throw new Error(`a name is not ended from here: ${name} is held by ${ref.host}, and this side has no pid for it`);
+    },
   };
   return handle;
 }
 
 /** An address as one line, for a message that names one. */
 function describe(where: ErlangProcess | ErlangNamedProcess): string {
-  return "pid" in where ? `${where.pid.node}.${where.pid.id}` : `${where.name}@${where.ref.host}`;
+  return isErlangProcess(where) ? `${where.pid.node}.${where.pid.id}` : `${where.name}@${where.ref.host}`;
 }

@@ -261,10 +261,14 @@ whose handlers drive a proxy:
 
 Those four steps are two halves, and `remoteClient` is the first one.  The second is
 `remoteActor({name, find})`, which builds an actor around any handle that satisfies
-`RemoteProcessRef`: `send` in the application's words, `sendRaw` in the protocol's, what it
-holds and what it says where the medium reports them, a way to be asked to stop, and the two
-questions `isConnected` and `hasEnded`.  `RemoteProcess` is one such handle and
-`ErlangProcess` is another, so a transport of any kind builds the same actor around its own.
+`RemoteProcessRef`: a `name` and a `pid` where the runtime has them, `send` in the
+application's words, `sendRaw` in the protocol's, `state` and `subscribe` (null and a noop
+for a medium that reports nothing), `stop`, and the two questions `isConnected` and
+`hasEnded`.  `RemoteProcess` is one such handle and `ErlangProcess` is another, so a
+transport of any kind builds the same actor around its own.
+
+An actor is ready when its finder answers `ready`, which is how the first `$state` is
+waited for here: a handle that reports nothing leaves it out.
 
 `options.onChannel(channel, ctx)` is called once the channel is up, with the connection the proxy
 holds: the client side's way to send and read frames.  Its return value is a cleanup, run when the

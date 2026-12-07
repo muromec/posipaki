@@ -77,6 +77,16 @@ export class RemoteProcess<InMsg extends Message = Message, OutMsg extends Messa
   implements RemoteProcessRef<InMsg, OutMsg, Record<string, unknown>> {
   /** The name the far side knows it by. */
   readonly pname: string;
+  /** The name the far side knows it by, which is the name of the process it stands for. */
+  get name(): string {
+    return this.pname;
+  }
+
+  /** The address this connection knows it by: the id the far side gave it. */
+  get pid(): number {
+    return this.ref.id;
+  }
+
   /** The id this connection knows it by — the far side's own, since it is the
    *  side that holds the process. */
   readonly ref: ProcessRef;

@@ -93,7 +93,6 @@ export {
   type ErlangAddress,
   type ErlangFactory,
   type ErlangFound,
-  type ErlangPublic,
   type ErlangSpec,
 } from "./process/actor.ts";
 

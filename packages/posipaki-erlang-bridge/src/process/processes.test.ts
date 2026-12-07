@@ -50,6 +50,8 @@ const pidOf = (process: AnyProcess): PidTerm => ({ ...OURS_PID, id: process.id =
 
 /** A process on the node, as a caller would be handed one. */
 const peer = (address: PidTerm): ErlangProcess => ({
+  state: null,
+  subscribe: () => () => undefined,
   pid: address,
   send: async () => undefined,
   sendRaw: async () => undefined,
@@ -157,6 +159,7 @@ describe("a process of another node", () => {
       "sendRaw",
       "state",
       "stop",
+      "subscribe",
     ]);
   });
 

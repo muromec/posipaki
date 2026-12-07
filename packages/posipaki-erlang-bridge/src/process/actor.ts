@@ -51,21 +51,17 @@ export interface ErlangSpec<Args> {
   find(args: Args, host: RemoteHost): ErlangFound | Promise<ErlangFound>;
 }
 
-/** What a parent reads of one: the process or the name it stands for. */
-export interface ErlangPublic {
-  readonly far: ErlangProcess | ErlangNamedProcess;
-}
-
 /**
  * An actor over one process on another node.
  *
- * A message it is given is written as a term and sent to that process; `STOP` ends this actor, and the process over
- * there is not told. When that process ends, so does this one, with the same reason.
+ * A message it is given is written as a term and sent to that process. `STOP` asks the far side to end it, which a pid
+ * answers with `kill` and a name cannot: a name is held by its node, so the actor ends alone. When that process ends on
+ * its own, so does this one, with the same reason.
  */
 export function erlangActor<Args>(
   spec: ErlangSpec<Args>,
-): ActorDefinition<Args, ErlangPublic, ErlangSend, never, {}> {
-  return remoteActor<Args, ErlangPublic, ErlangSend, never, VisibleTerm>({
+): ActorDefinition<Args, {}, ErlangSend, never, {}> {
+  return remoteActor<Args, {}, ErlangSend, never, VisibleTerm>({
     name: spec.name,
     async find(args: Args, host: RemoteHost) {
       const { node, far } = await spec.find(args, host);
@@ -83,19 +79,19 @@ export function erlangActor<Args>(
 }
 
 /** A process another node knows by name, with the address written where the definition is. */
-export function makeErlangRef(address: ErlangAddress): ActorDefinition<undefined, ErlangPublic, ErlangSend, never, {}> {
+export function makeErlangRef(address: ErlangAddress): ActorDefinition<undefined, {}, ErlangSend, never, {}> {
   return erlangActor({ name: address.process, find: (_args, host) => named(address, host.self) });
 }
 
 /** The same actor, with the address in the args it is forked with. */
-export function makeErlangConnect(): ActorDefinition<ErlangAddress, ErlangPublic, ErlangSend, never, {}> {
+export function makeErlangConnect(): ActorDefinition<ErlangAddress, {}, ErlangSend, never, {}> {
   return erlangActor<ErlangAddress>({ name: "erlang", find: (address, host) => named(address, host.self) });
 }
 
 /** A function started on another node, with the args it is forked with as that function's parameters. */
 export function makeErlangFactory(
   facts: ErlangFactory,
-): ActorDefinition<readonly VisibleTerm[], ErlangPublic, ErlangSend, never, {}> {
+): ActorDefinition<readonly VisibleTerm[], {}, ErlangSend, never, {}> {
   return erlangActor({
     name: facts.fname,
     find: async (params: readonly VisibleTerm[]) => {

@@ -101,8 +101,9 @@ describe("a process on another node, as an actor", () => {
     const peer = await makeErlangRef({ node: REF, process: "relay" }).spawn(undefined);
     actors.push(peer);
 
-    const far = peer.state?.far;
-    expect(far !== undefined && "name" in far ? far.name : null).toBe("relay");
+    // The handle is the process over there, and the actor is named for it: nothing is
+    // published, so the name is what says which process this stands for.
+    expect(peer.pname).toBe("relay");
   });
 
   it("ends when the process it stands for ends", async () => {
@@ -124,10 +125,8 @@ describe("a process on another node, as an actor", () => {
     await started;
 
     expect(spawned).toEqual([{ module: "there", function: "there-spawner", args: [atom("one"), atom("two")] }]);
-    const far = peer.state?.far;
-    expect(far !== undefined && "pid" in far ? far.pid : null).toEqual(THEIR_PID);
+    expect(peer.pname).toBe("there-spawner/2");
   });
-
   it("refuses a factory whose parameters are not the arity its name states", async () => {
     await serving();
     await expect(

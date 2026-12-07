@@ -25,16 +25,20 @@ export interface RemoteProcessRef<
   OutMsg extends Message = Message,
   Raw = never,
 > {
-  /** What the far side last said it holds.  A handle whose medium reports no state leaves it out. */
-  readonly state?: Record<string, unknown> | null;
+  /** The name the far side knows the process by, where its runtime has names. */
+  readonly name?: string;
+  /** The address the far side knows it by, in that runtime's own shape: a pid, or the id a connection handed out. */
+  readonly pid?: unknown;
+  /** What the far side last said it holds; null for a handle whose medium reports no state. */
+  readonly state: Record<string, unknown> | null;
   /** One message to the process, in the words the application speaks. */
   send(msg: InMsg): void | Promise<void>;
   /** The same message after the protocol has made it: a term, a frame.  `send` writes one of these. */
   sendRaw(raw: Raw): void | Promise<void>;
-  /** What the process says.  Left out by a handle whose medium reports nothing back. */
-  subscribe?(channel: "message", cb: (msg: OutMsg, fromName: string) => void): () => void;
+  /** What the process says.  A handle whose medium reports nothing back answers an unsubscribe that does nothing. */
+  subscribe(channel: "message", cb: (msg: OutMsg, fromName: string) => void): () => void;
   /** A word that its state changed; `state` is what it holds now. */
-  subscribe?(channel: "state", cb: () => void): () => void;
+  subscribe(channel: "state", cb: () => void): () => void;
   /** Asks the far side to stop it; settles when there is nothing left to wait for. */
   stop(): Promise<void>;
   /** Whether this handle can still reach the process. */
@@ -65,6 +69,11 @@ export interface RemoteHost {
 /** A handle for a process, and what closing the thing behind it takes. */
 export interface RemoteOpening<InMsg extends Message, OutMsg extends Message, Raw = never> {
   readonly ref: RemoteProcessRef<InMsg, OutMsg, Raw>;
+  /**
+   * Resolves when the actor may be called ready: what the finder still owes, such as the
+   * far side's first word about what it holds.  Left out when there is nothing to wait for.
+   */
+  ready?: Promise<void>;
   /** Runs when the actor is over: the connection, and whatever else the finder opened. */
   close?(): void | Promise<void>;
 }
@@ -133,28 +142,21 @@ export function remoteActor<
         },
       };
       const opening = await spec.find(args, host);
+      // What the finder still owes, the far side's first word included, is waited for here:
+      // a caller that holds this actor reads its state and its methods off it.
+      if (opening.ready !== undefined) await opening.ready;
       const ref = opening.ref;
-      // What it holds is the actor's state from the first word, and a handle that had
-      // something to say when it was made has already said it.
-      const currentState: Record<string, unknown> = { ...(ref.state ?? {}) };
-      let started: (() => void) | null = null;
-      const start = new Promise<void>((resolve) => {
-        started = resolve;
+      const currentState: Record<string, unknown> = { ...ref.state };
+      // What it says is passed on, and every word about what it holds is written where a
+      // caller reads it and then announced.  A handle whose medium reports nothing back
+      // calls neither, and then there was nothing to wait for.
+      ref.subscribe("state", () => {
+        Object.assign(currentState, ref.state ?? {});
+        host.notify();
       });
-      // A handle whose medium reports nothing back leaves the subscriptions out, and
-      // there is nothing to wait for: it is what it is.
-      if (ref.subscribe !== undefined) {
-        ref.subscribe("state", () => {
-          Object.assign(currentState, ref.state ?? {});
-          host.notify();
-          started?.();
-          started = null;
-        });
-        ref.subscribe("message", (msg) => {
-          host.emit(msg);
-        });
-        await start;
-      }
+      ref.subscribe("message", (msg) => {
+        host.emit(msg);
+      });
       return { public: currentState as State, private: { ref, close: opening.close } };
     },
     async onMessage(msg: InMsg): Promise<HookResult> {

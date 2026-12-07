@@ -434,7 +434,17 @@ export function remoteClient<
         await channel.close();
       };
 
-      return { ref: farRoot, close };
+      // What the far side can answer is announced as the process crosses, and what it holds
+      // comes after: the proxy is ready when the second has arrived, since a caller reads
+      // both of them off this process.
+      const firstState = new Promise<void>((resolve) => {
+        const stop = farRoot.subscribe("state", () => {
+          stop();
+          resolve();
+        });
+      });
+
+      return { ref: farRoot, ready: firstState, close };
     },
   });
 }

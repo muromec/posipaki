@@ -105,26 +105,41 @@ async function until(what: () => boolean, why: string, boundMs = 1000): Promise<
 /**
  * An actor over a handle, and what its finder was given.
  *
+/**
+ * An actor over a handle, and what its finder was given.
+ *
  * The far side answers what it holds once it has been asked, which is a turn after the
- * finder returns: the timer is that turn, so the actor's setup has subscribed by then.
+ * finder returns: the timer is that turn, and the finder waits for it, as a finder whose
+ * medium reports state does.
  */
 function actorOver(far: FarProcess) {
   const closed: number[] = [];
   const seen: Array<{ pname: string; self: string }> = [];
+  const handed: number[] = [];
   const def = remoteActor<undefined, Held, Ping, Pong>({
     name: "proxy",
     find: (_args, host) => {
       seen.push({ pname: host.pname, self: host.self.pname });
-      setTimeout(() => far.holds({ at: 0 }), 0);
+      const firstWord = new Promise<void>((resolve) => {
+        const stop = far.subscribe("state", () => {
+          stop();
+          resolve();
+        });
+      });
+      setTimeout(() => {
+        far.holds({ at: 0 });
+        handed.push(1);
+      }, 0);
       return {
         ref: far,
+        ready: firstWord,
         close: () => {
           closed.push(1);
         },
       };
     },
   });
-  return { def, closed, seen };
+  return { def, closed, seen, handed };
 }
 
 describe("an actor over a handle", () => {
@@ -142,8 +157,35 @@ describe("an actor over a handle", () => {
     expect(proc.state).toEqual({ at: 7 });
     far.goes({ code: 0, state: { at: 0 } });
     await proc.stop();
-  });
 
+  });
+  it("is not ready before the word its finder is waiting for", async () => {
+    const far = new FarProcess();
+    let word: () => void = () => undefined;
+    const def = remoteActor<undefined, Held, Ping, Pong>({
+      name: "slow",
+      find: () => ({
+        ref: far,
+        ready: new Promise<void>((resolve) => {
+          word = resolve;
+        }),
+      }),
+    });
+
+    let ready = false;
+    const spawning = def.spawn(undefined).then((proc) => {
+      ready = true;
+      return proc;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(ready).toBe(false);
+
+    word();
+    const proc = await spawning;
+    expect(ready).toBe(true);
+    far.goes({ code: 0, state: { at: 0 } });
+    await proc.stop();
+  });
   it("says what the far side says", async () => {
     const far = new FarProcess();
     const { def } = actorOver(far);
@@ -195,16 +237,17 @@ describe("an actor over a handle", () => {
     expect(far.stops).toBe(1);
     expect(closed).toEqual([1]);
   });
-  it("starts at once from a handle that reports nothing back", async () => {
-    // The erlang process is this shape: it sends, and nothing it says comes back
-    // through the handle.
+  it("stands for a handle that reports nothing back", async () => {
+    // The erlang process is this shape: it sends, it holds nothing, and nothing it says
+    // comes back through the handle.
     const said: Ping[] = [];
     const far: RemoteProcessRef<Ping, Pong> = {
-      state: { at: 3 },
+      state: null,
       send: (msg) => {
         said.push(msg);
       },
       sendRaw: () => undefined,
+      subscribe: () => () => undefined,
       stop: async () => undefined,
       isConnected: () => true,
       hasEnded: () => false,
@@ -212,7 +255,7 @@ describe("an actor over a handle", () => {
     const def = remoteActor<undefined, Held, Ping, Pong>({ name: "quiet", find: () => ({ ref: far }) });
     const proc = await def.spawn(undefined);
 
-    expect(proc.state).toEqual({ at: 3 });
+    expect(proc.state).toEqual({});
 
     proc.send({ type: "PING", n: 9 });
     await until(() => said.length === 1, "the message reaches the quiet process");

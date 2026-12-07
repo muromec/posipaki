@@ -51,6 +51,8 @@ describe("the term a value is written as", () => {
     expect(written(process)).toEqual(pid("me", 1, 0, 7));
     const there: ErlangProcess = {
       pid: pid("there", 9, 0, 3),
+      state: null,
+      subscribe: () => () => undefined,
       send: async () => undefined,
       sendRaw: async () => undefined,
       stop: async () => undefined,
