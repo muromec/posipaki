@@ -56,6 +56,15 @@ function resolvePlugins(
   const inherited = (parentPlugins ?? []).filter(isInheritable);
   const resolved = !raw ? [...inherited] : Array.isArray(raw) ? [...raw] : raw(inherited);
 
+  // A plugin added for someone else's subtree is not a fact about one process: it travels to every
+  // child.  One that says children must not inherit it therefore cannot be added this way — the two
+  // statements contradict each other, and there is no reading of that which is not a surprise.
+  for (const plugin of addPlugins ?? []) {
+    if (!isInheritable(plugin)) {
+      throw new Error(`'${plugin.name}' says children do not inherit it, so it cannot be added with addPlugins`);
+    }
+  }
+
   const combined = addPlugins ? [...resolved, ...addPlugins] : resolved;
 
   // Deduplicate by function name

@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { defineActor, defineMessages } from "../define-actor.js";
 import { stopPropagation, mergeConfigs } from "../hooks.js";
+import { markInheritable, type AnyConfig } from "../actor-types.js";
 import type { ActorPlugin } from "../hooks.js";
 import type { Message } from "../types.js";
 import { nextMessage, nextState } from "../testing/"
@@ -235,7 +236,21 @@ describe("plugin inheritance", () => {
 
     // Extra plugin should have fired
     expect(extraCalls).toContain("extra:onMessage");
+
   });
+  it("refuses a plugin that children must not inherit when it is added for a subtree", async () => {
+    // "This runs here" and "my children get it too" contradict each other, and no reading of the two
+    // is anything but a surprise: the spawn is what refuses.
+    const once: ActorPlugin = markInheritable(async function oncePlugin(config) {
+      return config;
+    }, false);
+    const Idle = defineActor({ name: "idle", inMessages: Pin, outMessages: Pout, handlers: { POKE() {} } });
+
+    await expect(Idle.spawn(undefined, { addPlugins: [once] })).rejects.toThrow(
+      /'oncePlugin' says children do not inherit it/,
+    );
+  });
+
 });
 
 // ── hook propagation across fork ─────────────────────────────────────────
