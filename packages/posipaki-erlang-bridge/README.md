@@ -65,4 +65,4 @@ separate: it registers `rex` and exports `erpc:execute_call/4`, which is what a 
 | `STRUCTURE.md` | the five folders, file by file |
 | `docs/remote-seam.md` | how this fits posipaki's remote layer |
 
-`robot.erl` at the package root is the Erlang side of the demos.
+`robot.erl` in `demo/` is the Erlang side of the demos, and `demo/README.md` says what to run.

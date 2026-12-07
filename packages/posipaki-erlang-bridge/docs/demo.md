@@ -1,9 +1,10 @@
 # Both directions, against a real Erlang node
 
-The demos in this package talk to `robot.erl`, a small Erlang node that answers by name. It runs on the machine this side
-addresses, which is this one unless `--to-node` says otherwise:
+The demos in this package talk to `robot.erl`, a small Erlang node that answers by name. Everything runs from `demo/`, and
+`demo/README.md` is the short version of this page:
 
 ```
+cd demo
 erlc robot.erl
 erl -sname robot -noshell -eval 'robot:start().'
 ```
@@ -19,7 +20,7 @@ agree on, and no command line carries the value.
 ## A term out, the answer back
 
 ```
-$ node demo/client.ts
+$ node client.ts
 asking hello_echo on robot@<this host>: "hi"
 hello hi
 ```
@@ -32,13 +33,13 @@ The client is a program built on `demo/cli.ts`, an actor that holds the proxy an
 
 ## A process this node serves
 
-`node demo/node.ts` starts a node on this machine and serves one actor under the name `robot.erl` watches by default.
+`node node.ts` starts a node on this machine and serves one actor under the name `robot.erl` watches by default.
 Nothing is configured: the name is the kernel hostname with the resolver's domain, the cookie is `~/.erlang.cookie`, and
 a mapper is started here when none answers. The actor takes its name from the plugin, and the node forgets it when the
 actor ends:
 
 ```
-$ node demo/node.ts
+$ node node.ts
 posipaki@delulu.mashamazanova.com serves posipaki on port 46217; ^C stops it
   asked: {whois, #remote<watcher@delulu.mashamazanova.com.10>}
   asked: exit
@@ -51,7 +52,7 @@ three now, and a run that wants another name says so in `instance.erlang.config`
 
 ## A process another node starts
 
-`node demo/factory.ts` is the other half: it exports `answerer:start/0` and serves `rpc:call`, so a peer that asks for a
+`node factory.ts` is the other half: it exports `answerer:start/0` and serves `rpc:call`, so a peer that asks for a
 process is handed a pid instead of `noproc`. It is a demo of the two surfaces a *served* node offers a peer — a spawn
 request and the node's own answers — and it stays up until stopped.
 

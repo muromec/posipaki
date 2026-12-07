@@ -2,7 +2,7 @@
 /**
  * Sends one term to a name on an Erlang node and prints the answer.
  *
- * The Erlang side is `robot.erl`, at the package root: compile it and start it on this machine
+ * The Erlang side is `robot.erl`, beside this file: compile it and start it on this machine
  * (`erlc robot.erl && erl -sname robot -noshell -eval 'robot:start().'`), then run this with no arguments.
  * `--to-node robot@somemachine` addresses a node on another machine, and `--to` picks the name to send to.
  *
@@ -25,7 +25,7 @@ import { Cli } from "./cli.ts";
 const TIMEOUT_MS = 10_000;
 
 /** The Erlang side of the demo, beside this package. */
-const ERLANG_SIDE = fileURLToPath(new URL("../robot.erl", import.meta.url));
+const ERLANG_SIDE = fileURLToPath(new URL("./robot.erl", import.meta.url));
 
 /** What a run that finds nobody at the other end is told: the one thing that makes the demo work. */
 const START_ERLANG =
