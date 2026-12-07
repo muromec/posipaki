@@ -5,12 +5,10 @@
 // (channel.ts) — no protocol, no transport, no spawner. The spawner has
 // already done the $proto handshake.
 
-import { defineActor } from "../define-actor.js";
 import { isProcess } from "../process.async.js";
-import { stopPropagation } from "../hooks.js";
-import type { HookResult } from "../hooks.js";
 import type { ActorDefinition, HandlerOptions, MethodOptions, ReflectionOptions } from "../actor-types.js";
 import type { Message } from "../types.js";
+import { remoteActor, type RemoteHost } from "./actor.js";
 import type { Channel } from "./channel.js";
 import { pumpOutput, stderrSink, type OutputSink } from "./output.js";
 import {
@@ -94,26 +92,9 @@ export function remoteClient<
   spawner: ClientSpawner<Args>,
   options: RemoteClientOptions = {},
 ): ActorDefinition<Args, State, InMsg, OutMsg, R> {
-  const proxyDef = defineActor<
-    Args,
-    {
-      public: State;
-      private: {
-        channel: Channel;
-        farRoot: RemoteProcess<InMsg, OutMsg>;
-        exitPromise: Promise<{ code: number | null; state: State }>;
-        release: (() => void | Promise<void>) | null;
-      };
-    },
-    InMsg,
-    OutMsg,
-    Methods,
-    Handlers,
-    R
-  >({
+  return remoteActor<Args, State, InMsg, OutMsg, Handlers, R>({
     name,
-    handlers: {} as unknown as Handlers,
-    async setup(args: Args) {
+    async find(args: Args, host: RemoteHost) {
       // This side's own end of the connection is the root, and id 0 is how both
       // sides name it: the far actor on one end, this proxy on the other.  The
       // table takes the odd ids for the processes this side holds — the far side
@@ -125,7 +106,7 @@ export function remoteClient<
       // alike — so a number on the connection names one thing and the parity says which side made it.
       const ids = new IdSpace("odd");
       const table = new ProcessTable("odd", (proc, id) => streams.crossed(proc, id), ids);
-      const root = this.ctx;
+      const root = host.self;
       table.bindRoot(root);
       // A spawner hands up a connection that already speaks this protocol: the medium and the seam above it
       // are its business, and this side reads frames.
@@ -135,16 +116,16 @@ export function remoteClient<
       const byteStreams = new StreamStore(channel, "odd", { ids });
       // The connection this proxy holds is the process's own fact, so whatever the process
       // does with the frames asks the same place the remote layer does.
-      this.ctx.connection = channel;
+      host.connection = channel;
       // Whoever wants the connection gets it here, before the first frame is sent or read: a reader
       // installed later would have missed whatever the far side said first.  What it answers with is
       // this side's to clean up when the proxy is over, not the library's to guess at.
-      const release = options.onChannel?.(channel, { pname: this.ctx.pname }) ?? null;
+      const release = options.onChannel?.(channel, { pname: host.pname }) ?? null;
       // What this side calls the process it serves: the full name, not the short one the
       // definition was written with.  A process is called here what it is called on the side
       // that forked it, and the far side spells its own subtree off whatever it is told, so a
       // short name would be a second spelling of one process — and the tree would show both.
-      const fromName = this.ctx.pname;
+      const fromName = host.pname;
 
       // What the far end prints arrives as streams it announced under a name; the two output names
       // are read into the caller's sink, and any other name is the application's to ask for.
@@ -154,7 +135,7 @@ export function remoteClient<
       });
       // And the process above it, which is who a message to the served root comes from: the
       // far side is told the same thing a child here is told about its parent.
-      const parentName = this.ctx.parentName ?? this.ctx.pname;
+      const parentName = host.parentName ?? host.pname;
       // Everything is in place to speak: the sink writes to the wire, and what the
       // table numbers crosses through it.  The sink is reached by a call rather
       // than handed over, because what it does is flush these streams.
@@ -193,8 +174,6 @@ export function remoteClient<
         },
         table.farRootId(),
       );
-
-      let currentState: Record<string, unknown> = {};
 
       // ── the call side ──────────────────────────────────────────────────
       // This side both makes calls and answers them, and so does the other end of
@@ -239,36 +218,11 @@ export function remoteClient<
       // this handle is held, and it is let go of when the connection is.
       farRoot.holdRef();
 
-      // Setup is done when the far side has said what it holds; until then the
-      // one handler below is what takes everything that arrives, so nothing
-      // falls between two of them.
-      let started: (() => void) | null = null;
-      const start = new Promise<void>((resolve) => {
-        started = resolve;
-      });
-
-      // All three in one asking, since this proxy stands in for the far root: what it
-      // holds is this proxy's state, what it says is what this proxy says, and its end
-      // is the end of the connection.  A process says nothing until something asks, and
+      // All three in one asking, since this actor stands in for the far root: what it
+      // holds is the actor's state, what it says is what the actor says, and its end is
+      // the end of the connection.  A process says nothing until something asks, and
       // the root is no exception.
       farRoot.tune(["message", "state", "exit"]);
-      farRoot.subscribe("state", () => {
-        // One object, updated the way the far side publishes it: the proxy's state is
-        // the far root's, and a caller here reads it as `proc.state`.
-        Object.assign(currentState, farRoot.state ?? {});
-        root.notify();
-        started?.();
-        started = null;
-      });
-      farRoot.subscribe("message", (msg) => {
-        void this.emit(msg as OutMsg);
-      });
-      const exitPromise: Promise<{ code: number | null; state: State }> = farRoot.wait().then(
-        (exit) => ({ code: exit.code, state: exit.state as State }),
-        // The wire went before the far root did: what is known here is that it is over,
-        // and the state last heard is the last word there is.
-        () => ({ code: null, state: currentState as State }),
-      );
 
       /**
        * The wire is over, whoever ended it: the far side stopped talking, or stopped making sense.
@@ -297,7 +251,7 @@ export function remoteClient<
         // over: there is no one left to say it to.
         streams.stopAll();
         pvtWindDown = true;
-        this.exit(CHANNEL_LOST);
+        host.exit(CHANNEL_LOST);
       };
 
       /**
@@ -365,7 +319,7 @@ export function remoteClient<
             );
             if (to === table.farRootId()) {
               calls.install(
-                this.reflection as unknown as Record<string, unknown>,
+                host.reflection,
                 frame[REFLECT_METHODS],
                 table.farRootId(),
               );
@@ -464,51 +418,23 @@ export function remoteClient<
       // and the far root's end is the connection's end, which is what `wait()` on it rejects about.
       channel.onClose(() => wireGone());
 
-      await start;
-
-      return {
-        public: currentState as State,
-        private: { channel, farRoot, exitPromise, release },
+      /**
+       * What the actor's end owes this side: whatever the caller installed on the
+       * connection, and then the wire itself.  A cleanup that throws is reported, not a
+       * reason to leave a connection open behind an actor that is over.
+       */
+      const close = async (): Promise<void> => {
+        if (release) {
+          try {
+            await release();
+          } catch (error) {
+            console.error("Error releasing the connection", error);
+          }
+        }
+        await channel.close();
       };
 
-    },
-    async onMessage(msg: InMsg): Promise<HookResult> {
-      const { farRoot } = this.state.private;
-      // A message this side sends is for the root: that is the process the proxy stands
-      // for, and it is sent the way any handle sends to a process of the far side's.
-      if (farRoot.isConnected()) farRoot.send(msg);
-      return stopPropagation();
-    },
-    async onStopRequested() {
-      const { channel, farRoot, exitPromise } = this.state.private;
-      if (channel) {
-        // Asking the far root to stop is asking a process, not sending it a message:
-        // the control frame its holder acts on, the one every other handle uses.  Worth
-        // asking only while there is something to ask of it — an end that has come, or
-        // a wire that has gone, leaves nothing to ask and nothing to wait for.
-        if (farRoot.isConnected() && !farRoot.hasEnded()) {
-          void farRoot.stop().catch(() => undefined);
-        }
-        await exitPromise;
-      }
-      this.agreeToStop();
-    },
-    async afterEnd() {
-      const { channel, release } = this.state.private;
-      if (release) {
-        // The wire closes whatever a cleanup does: one that throws is reported, not a reason to
-        // leave a connection open behind a proxy that is over.
-        try {
-          await release();
-        } catch (error) {
-          console.error("Error releasing the connection", error);
-        }
-      }
-      if (channel) {
-        await channel.close();
-      }
+      return { ref: farRoot, close };
     },
   });
-
-  return proxyDef as unknown as ActorDefinition<Args, State, InMsg, OutMsg, R>;
 }

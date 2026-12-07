@@ -16,6 +16,7 @@ import { makeWaiter, type Waiter } from "../util.js";
 import { PROCESS_REF, isRemoteProcess } from "./process-ref.js";
 import { STREAM_KINDS, type StreamKind } from "./channel.js";
 import type { ProcessRef } from "./process-ref.js";
+import type { RemoteProcessRef } from "./actor.js";
 
 /**
  * What a reference with nothing keeping it amounts to.  It names a process this side can
@@ -72,7 +73,8 @@ export type ReleaseHook = (id: number) => void;
 /** An out-message of the far process, and the name it came with. */
 export type RemoteMessage<OutMsg extends Message = Message> = (msg: OutMsg, fromName: string) => void;
 
-export class RemoteProcess<InMsg extends Message = Message, OutMsg extends Message = Message> {
+export class RemoteProcess<InMsg extends Message = Message, OutMsg extends Message = Message>
+  implements RemoteProcessRef<InMsg, OutMsg> {
   /** The name the far side knows it by. */
   readonly pname: string;
   /** The id this connection knows it by — the far side's own, since it is the

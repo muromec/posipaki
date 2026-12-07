@@ -24,6 +24,16 @@ export type {
   SessionFactory,
 } from "./reactor.js";
 
+// an actor around a handle: the transport is the finder's
+export { remoteActor } from "./actor.js";
+export type {
+  RemoteActorSpec,
+  RemoteHost,
+  RemoteOpening,
+  RemoteProcessRef,
+  RemoteState,
+} from "./actor.js";
+
 // what a process on the far side is, once it is not just a reference
 export { RemoteProcess } from "./remote-process.js";
 export type { FrameSink, RemoteMessage } from "./remote-process.js";

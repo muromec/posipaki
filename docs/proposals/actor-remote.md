@@ -254,10 +254,16 @@ the connection, and not only the factory, gets to send and read frames on it.
 Returns a full `ActorDefinition` whose `setup` connects through the spawner and
 whose handlers drive a proxy:
 
-1. `setup` awaits the channel, sends `$init`, awaits the first `$state`
-2. `onMessage` forwards each message over the wire and `stopPropagation`s
-3. `onStopRequested` sends `STOP` and awaits `$exit`
-4. `afterEnd` closes the channel
+1. the finder awaits the channel, sends `$init`, and answers the handle for the far root
+2. each message is forwarded through that handle, and `stopPropagation`s
+3. `STOP` goes through the handle, which settles when `$exit` comes back
+4. what the finder left to close is closed
+
+Those four steps are two halves, and `remoteClient` is the first one.  The second is
+`remoteActor({name, find})`, which builds an actor around any handle that satisfies
+`RemoteProcessRef` — a name, a send, the two streams, an end, and the two questions
+`isConnected` and `hasEnded`.  Both are exported from `posipaki/remote`, so a transport
+with no frame channel of ours builds the same actor around its own handle.
 
 `options.onChannel(channel, ctx)` is called once the channel is up, with the connection the proxy
 holds: the client side's way to send and read frames.  Its return value is a cleanup, run when the
