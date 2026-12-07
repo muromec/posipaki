@@ -1,6 +1,6 @@
 {
   "name": "posipaki-erlang-bridge",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Talk to an Erlang node over its own distribution protocol",
   "homepage": "https://posipaki-docs.muromec.nl/",
   "repository": {
@@ -32,6 +32,6 @@
     "mapper": "bun src/epmd/mapper-cli.ts"
   },
   "dependencies": {
-    "posipaki": "^0.51.0"
+    "posipaki": "^0.52.0"
   }
 }
