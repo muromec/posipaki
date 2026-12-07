@@ -5,6 +5,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { activePosipaki, createPosipaki, setActivePosipaki } from "posipaki";
+import { setErlangConfig } from "../config/index.ts";
 import { defineActor, defineMessages } from "posipaki";
 
 import { erlangNodePlugin } from "./erlang-node.ts";
@@ -19,9 +20,7 @@ afterEach(async () => {
 /** An instance whose node is a real one on loopback, registered nowhere: what the cases need and no more. */
 function runtime(): void {
   setActivePosipaki(createPosipaki());
-  activePosipaki().erlang = {
-    config: { name: "probe@127.0.0.1", cookie: "probe", register: false, host: "127.0.0.1", port: 0 },
-  };
+  setErlangConfig({ name: "probe@127.0.0.1", cookie: "probe", register: false, host: "127.0.0.1", port: 0 });
 }
 
 const Idle = defineActor({
@@ -75,7 +74,7 @@ describe("erlangNodePlugin", () => {
 
     // A second runtime, whose config says no: the node answers nothing about itself.
     runtime();
-    activePosipaki().erlang!.config = { ...activePosipaki().erlang!.config, rpc: false };
+    setErlangConfig({ rpc: false });
     const quiet = await Idle.spawn({});
     const quietNode = await activePosipaki().erlang!.node!;
     started.push(quietNode);

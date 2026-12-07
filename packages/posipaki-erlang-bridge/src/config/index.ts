@@ -162,7 +162,7 @@ export function nodeName(): string {
 
 /** Says the name the node claims: `robot@somemachine`, or a bare `robot` on this host. */
 export function setNodeName(name: string): void {
-  settings().config = { ...settings().config, name };
+  setErlangConfig({ name });
 }
 
 /** The cookie this runtime's node proves: the file `erl` keeps, made when it is missing. */
@@ -172,7 +172,7 @@ export function cookie(): string {
 
 /** States the cookie.  The value is stored, and never printed. */
 export function setCookie(value: string): void {
-  settings().config = { ...settings().config, cookie: value };
+  setErlangConfig({ cookie: value });
 }
 
 /**
@@ -204,4 +204,14 @@ async function start(config: ErlangConfig = {}): Promise<ErlangNode> {
 /** What this runtime stated about its node: the live config, which a plugin reads before it acts. */
 export function erlangConfig(): ErlangConfig {
   return settings().config ?? {};
+}
+
+/**
+ * States what this runtime's node is, merged into what it already holds.
+ *
+ * The two setters below are this with one field; everything else a run may want — `host`, `port`, `register`, `epmd`,
+ * `rpc`, `connectMs` — is stated here, so no caller assigns to `instance.erlang.config` and gets the merge wrong.
+ */
+export function setErlangConfig(config: ErlangConfig): void {
+  settings().config = { ...settings().config, ...config };
 }

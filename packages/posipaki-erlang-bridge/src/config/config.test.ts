@@ -18,6 +18,7 @@ import {
   nameFrom,
   nodeName,
   setCookie,
+  setErlangConfig,
   setNodeName,
   settledName,
 } from "./index.ts";
@@ -107,5 +108,20 @@ describe("the instance's erlang settings", () => {
     setActivePosipaki(createPosipaki());
 
     expect(activePosipaki().erlang).toBe(undefined);
+  });
+
+  it("states several fields at once, and the single setters merge instead of replacing", () => {
+    setActivePosipaki(createPosipaki());
+
+    setErlangConfig({ register: false, rpc: false });
+    setNodeName("router@here");
+    setCookie("shared");
+
+    expect(activePosipaki().erlang?.config).toEqual({
+      register: false,
+      rpc: false,
+      name: "router@here",
+      cookie: "shared",
+    });
   });
 });

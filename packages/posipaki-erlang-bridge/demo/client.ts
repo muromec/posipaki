@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { nodeName } from "../src/node/refs.ts";
 import { activePosipaki, createPosipaki, setActivePosipaki } from "posipaki";
+import { setErlangConfig } from "../src/config/index.ts";
 import { withTimeout } from "../src/timeout.ts";
 import { parseArgs } from "./args.ts";
 import { Cli } from "./cli.ts";
@@ -41,7 +42,7 @@ async function main(argv: string[]): Promise<void> {
   // The runtime states what it knows about its node and nothing more: the node itself is started by the actor that
   // needs it, and kept on this instance.  It stays out of the mapper, so no epmd has to answer here.
   setActivePosipaki(createPosipaki());
-  activePosipaki().erlang = { config: { name: options.name, cookie: cookieOf(), register: false } };
+  setErlangConfig({ name: options.name, cookie: cookieOf(), register: false });
 
   // A spawn that fails is most often a node with nobody on it, so the sentence carries what to start.
   const cli = await Cli.spawn({ node: options.node, processName: options.to }).catch((error: unknown) => {

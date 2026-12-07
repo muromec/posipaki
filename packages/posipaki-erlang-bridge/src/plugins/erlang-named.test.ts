@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { activePosipaki, createPosipaki, defineActor, defineMessages, setActivePosipaki } from "posipaki";
 
 import { erlangNamed } from "./erlang-named.ts";
+import { setErlangConfig } from "../config/index.ts";
 import type { ErlangNode } from "../node/node.ts";
 
 afterEach(async () => {
@@ -17,9 +18,7 @@ afterEach(async () => {
 /** An instance whose node is a real one on loopback, registered nowhere. */
 function runtime(): void {
   setActivePosipaki(createPosipaki());
-  activePosipaki().erlang = {
-    config: { name: "probe@127.0.0.1", cookie: "probe", register: false, host: "127.0.0.1", port: 0 },
-  };
+  setErlangConfig({ name: "probe@127.0.0.1", cookie: "probe", register: false, host: "127.0.0.1", port: 0 });
 }
 
 const served = (name?: string) =>

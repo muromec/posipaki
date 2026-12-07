@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nodeRef, type NodeRef, type PidTerm } from "../src/node/refs.ts";
 import { type EtfValue, type ErlangNode } from "../src/node/node.ts";
 import { activePosipaki, createPosipaki, setActivePosipaki } from "posipaki";
-import { erlangNode } from "../src/config/index.ts";
+import { erlangNode, setErlangConfig } from "../src/config/index.ts";
 import { binary, tuple, type Term } from "../src/etf/terms.ts";
 import { Cli } from "./cli.ts";
 
@@ -35,9 +35,7 @@ async function serving(): Promise<{ erlang: ErlangNode; sent: Array<{ name: stri
   });
   // The actor's node is the runtime's own: stated on an instance, started through it, and spied on after that.
   setActivePosipaki(createPosipaki());
-  activePosipaki().erlang = {
-    config: { name: "probe@192.168.88.27", cookie: "probe", register: false, host: "127.0.0.1", port: 0 },
-  };
+  setErlangConfig({ name: "probe@192.168.88.27", cookie: "probe", register: false, host: "127.0.0.1", port: 0 });
   const erlang = await erlangNode();
   vi.spyOn(erlang, "sendReg").mockImplementation(async (name: string, _ref: NodeRef, body: Term) => {
     sent.push({ name, body });
