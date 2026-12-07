@@ -7,9 +7,8 @@
 import { defineActor, defineMessages } from "posipaki";
 
 import type { EtfValue } from "../src/node/node.ts";
-import type { ErlangProcess } from "../src/process/processes.ts";
+import { isRemoteProcess, show, type ErlangProcess } from "../src/process/processes.ts";
 import type { Value } from "../src/etf/values.ts";
-import { show } from "../src/process/processes.ts";
 import { erlangNamed } from "../src/index.ts";
 
 /** The three messages a served process answers: the opcode a value starts with, and what that opcode carries. */
@@ -18,18 +17,13 @@ type Ask =
   | { opcode: "whois"; from: ErlangProcess }
   | { opcode: "exit" };
 
-/** Whether a value is a process on another node. */
-function isThere(value: Value): value is ErlangProcess {
-  return typeof value === "object" && value !== null && "pid" in value;
-}
-
 /** The ask a value carries, or nothing when it carries none of the three. */
 function askIn(body: Value): Ask | null {
   if (typeof body === "symbol") return body === Symbol.for("exit") ? { opcode: "exit" } : null;
   if (!Array.isArray(body)) return null;
   const [opcode, from] = body;
   if (opcode !== Symbol.for("hi") && opcode !== Symbol.for("whois")) return null;
-  return from !== undefined && isThere(from) ? { opcode: opcode.description as "hi" | "whois", from } : null;
+  return from !== undefined && isRemoteProcess(from) ? { opcode: opcode.description as "hi" | "whois", from } : null;
 }
 
 /** Answers the process the term names, or ends. */

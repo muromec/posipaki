@@ -152,6 +152,11 @@ export interface ErlangProcess {
   wait(): Promise<VisibleTerm>;
 }
 
+/** Whether a value is a process of another node. */
+export function isRemoteProcess(value: Value): value is ErlangProcess {
+  return typeof value === "object" && value !== null && "pid" in value;
+}
+
 /**
  * A process on another node, by the name its node registered.
  *

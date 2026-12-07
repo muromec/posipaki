@@ -75,6 +75,7 @@ export {
   processTerm,
   remoteTerm,
   show,
+  isRemoteProcess,
   type LocalProcess,
   type RemoteInTerm,
   type ErlangProcess,
