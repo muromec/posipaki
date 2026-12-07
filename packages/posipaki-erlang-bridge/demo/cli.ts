@@ -25,7 +25,7 @@ export interface CliArgs {
 export const Cli = defineActor({
   name: "cli",
   // The node is up before this actor runs: a start that cannot have one fails here, with the sentence that says why.
-  plugins: [erlangNodePlugin],
+  plugins: [erlangNodePlugin()],
   inMessages: defineMessages<EtfValue>(),
   outMessages: defineMessages<never>(),
 

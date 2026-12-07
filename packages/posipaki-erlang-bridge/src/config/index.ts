@@ -26,6 +26,8 @@ export interface ErlangConfig {
   readonly port?: number;
   /** Whether this node's name is put in the mapper.  Default true; `false` for a node nobody looks up. */
   readonly register?: boolean;
+  /** Whether the calls `rpc:call` makes about this node are served.  Default true. */
+  readonly rpc?: boolean;
   /** How long a handshake may take on a connection this node opens.  Default 10 s. */
   readonly connectMs?: number;
 }
@@ -41,6 +43,8 @@ export interface ErlangSettings {
   config?: ErlangConfig;
   /** The running node, in the promise that starts it, so two callers cannot start two. */
   node?: Promise<ErlangNode>;
+  /** The calls `rpc:call` makes about this node, started once by whoever needs them. */
+  rpc?: Promise<void>;
 }
 
 declare module "posipaki" {
@@ -189,10 +193,15 @@ async function start(config: ErlangConfig = {}): Promise<ErlangNode> {
   return await startNode({
     name: launch.name,
     cookie: launch.cookie,
-    ...(config.epmd === undefined ? {} : { epmd: config.epmd }),
+    epmd: config.epmd ?? { start: "auto" },
     ...(config.host === undefined ? {} : { host: config.host }),
     ...(config.port === undefined ? {} : { port: config.port }),
     ...(config.register === undefined ? {} : { register: config.register }),
     ...(config.connectMs === undefined ? {} : { connectMs: config.connectMs }),
   });
+}
+
+/** What this runtime stated about its node: the live config, which a plugin reads before it acts. */
+export function erlangConfig(): ErlangConfig {
+  return settings().config ?? {};
 }

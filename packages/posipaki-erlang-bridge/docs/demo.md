@@ -30,39 +30,30 @@ the way there, not the words.
 
 The client is a program built on `demo/cli.ts`, an actor that holds the proxy and ends when the answer arrives.
 
-## A process this node serves, and another node watching it
+## A process this node serves
 
-Node 1 serves an actor under its own name — `erlangNamed` takes the name when the actor starts, and the node forgets it
-when the actor ends:
+`node demo/node.ts` starts a node on this machine and serves one actor under the name `robot.erl` watches by default.
+Nothing is configured: the name is the kernel hostname with the resolver's domain, the cookie is `~/.erlang.cookie`, and
+a mapper is started here when none answers. The actor takes its name from the plugin, and the node forgets it when the
+actor ends:
 
 ```
-$ node demo/node.ts --name posipaki@10.0.0.2
-posipaki@10.0.0.2 listening on 0.0.0.0:46002
-posipaki@10.0.0.2 serves posipaki and stays up; ^C stops it
-  asked: {whois, #remote<watcher@10.0.0.3.10>}
+$ node demo/node.ts
+posipaki@delulu.mashamazanova.com serves posipaki on port 46217; ^C stops it
+  asked: {whois, #remote<watcher@delulu.mashamazanova.com.10>}
   asked: exit
   exit: this process ends, and a node watching it is told why
 ```
 
-Tomato, watching it:
+That is a long name, so a peer addresses it as `posipaki@delulu.mashamazanova.com` with `robot:watch()` from a `-name`
+node. `demo/node.ts` is the same program that used to take `--name`, `--host` and `--port`: the config entry answers all
+three now, and a run that wants another name says so in `instance.erlang.config` rather than on a command line.
 
-```
-$ POSIPAKI_NODE=posipaki@10.0.0.2 erl -name watcher@10.0.0.3 \
-    -noshell -eval 'robot:watch(), halt().'
-watching posipaki at 'posipaki@10.0.0.2' (#Ref<0.4252275418.591396869.210899>)
-whois posipaki: <10603.1.0> (#Ref<0.4252275418.591396869.210955>)
-asking <10603.1.0> to exit
-down #Ref<0.4252275418.591396869.210899> {posipaki,'posipaki@10.0.0.2'} normal
-down #Ref<0.4252275418.591396869.210955> <10603.1.0> normal
-```
+## A process another node starts
 
-Nothing asks the other node to watch: the served process answers `whois` with the pid it answers at, and the watcher monitors
-that pid itself. A term starts with its opcode, an ask and an answer alike, so `{whois, Pid}` asks and `{whois, Pid}`
-answers.
-
-The answer carries the address the watcher used: a watch on a pid is answered with the pid, a watch on a name with the
-name. A name is resolved by the node it lives on, once, when the watch arrives, and `noproc` comes back at once when
-nothing serves it.
+`node demo/factory.ts` is the other half: it exports `answerer:start/0` and serves `rpc:call`, so a peer that asks for a
+process is handed a pid instead of `noproc`. It is a demo of the two surfaces a *served* node offers a peer — a spawn
+request and the node's own answers — and it stays up until stopped.
 
 ## Starting a process on another node
 

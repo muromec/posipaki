@@ -48,9 +48,9 @@
 
 ## `demo/`
 
-`client.ts` sends one term and prints the answer, `node.ts` serves a process that answers, `answerer.ts` is that process,
-and `args.ts`/`settings.ts` are the small parts they share. `robot.erl` at the package root is the Erlang side; the
-walkthrough is `docs/demo.md`.
+`client.ts` sends one term and prints the answer, `node.ts` serves a process that answers, `factory.ts` offers a process
+for another node to start, `answerer.ts` is the process the two serving demos share, and `args.ts`/`settings.ts` are what
+the client's command line needs. `robot.erl` at the package root is the Erlang side; the walkthrough is `docs/demo.md`.
 
 ## `docs/`
 

@@ -26,7 +26,7 @@ function runtime(): void {
 
 const Idle = defineActor({
   outMessages: defineMessages<never>(),
-  plugins: [erlangNodePlugin],
+  plugins: [erlangNodePlugin()],
   setup: () => ({}),
   handlers: {},
 });
@@ -62,5 +62,25 @@ describe("erlangNodePlugin", () => {
 
     expect(activePosipaki().erlang?.node).toBe(undefined);
     await plain.stop();
+  });
+
+  it("answers the calls rpc:call makes about the node, and leaves them alone when asked to", async () => {
+    runtime();
+    const asking = await Idle.spawn({});
+    const node = await activePosipaki().erlang!.node!;
+
+    expect(node.names()).toContain("rex");
+    await asking.stop();
+    await node.close();
+
+    // A second runtime, whose config says no: the node answers nothing about itself.
+    runtime();
+    activePosipaki().erlang!.config = { ...activePosipaki().erlang!.config, rpc: false };
+    const quiet = await Idle.spawn({});
+    const quietNode = await activePosipaki().erlang!.node!;
+    started.push(quietNode);
+
+    expect(quietNode.names()).not.toContain("rex");
+    await quiet.stop();
   });
 });
