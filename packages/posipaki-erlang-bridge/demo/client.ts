@@ -6,8 +6,8 @@
  * (`erlc robot.erl && erl -sname robot -noshell -eval 'robot:start().'`), then run this with no arguments.
  * `--to-node robot@somemachine` addresses a node on another machine, and `--to` picks the name to send to.
  *
- * The cookie comes from `~/.erlang.cookie`, which `erl` writes when it first runs. The node this side starts stays out of
- * the mapper, and is closed when the answer has been printed.
+ * The cookie comes from `~/.erlang.cookie`, which `erl` writes when it first runs, and the node this side starts is one
+ * any node may look up. It is closed when the answer has been printed.
  */
 
 import { existsSync } from "node:fs";
@@ -15,12 +15,11 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { nodeName } from "../src/node/refs.ts";
-import { activePosipaki, createPosipaki, setActivePosipaki } from "posipaki";
-import { setErlangConfig } from "../src/config/index.ts";
+import { activePosipaki } from "posipaki";
+import { setNodeName } from "../src/config/index.ts";
 import { withTimeout } from "../src/timeout.ts";
 import { parseArgs } from "./args.ts";
 import { Cli } from "./cli.ts";
-import { cookieOf } from "./settings.ts";
 
 /** How long the answer may take before the client gives up on it. */
 const TIMEOUT_MS = 10_000;
@@ -39,10 +38,9 @@ async function main(argv: string[]): Promise<void> {
     throw new Error(`there is no ${ERLANG_SIDE}: this checkout is missing the Erlang side of the demo`);
   }
 
-  // The runtime states what it knows about its node and nothing more: the node itself is started by the actor that
-  // needs it, and kept on this instance.  It stays out of the mapper, so no epmd has to answer here.
-  setActivePosipaki(createPosipaki());
-  setErlangConfig({ name: options.name, cookie: cookieOf(), register: false });
+  // The one thing this run states is its own name: a short one, so it pairs with the `erl -sname robot` above. Everything
+  // else is the default — the cookie from `~/.erlang.cookie`, and this node registered like any other.
+  setNodeName(options.name);
 
   // A spawn that fails is most often a node with nobody on it, so the sentence carries what to start.
   const cli = await Cli.spawn({ node: options.node, processName: options.to }).catch((error: unknown) => {
