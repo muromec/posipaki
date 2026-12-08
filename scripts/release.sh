@@ -1,21 +1,30 @@
 #!/usr/bin/env bash
 # ── one command for a release ──────────────────────────────────────────────
-# Builds the tree, checks what is about to be published, and publishes every package in
-# dependency order: the core first, then the packages that name it.
+# Builds the tree, checks what is about to be published, and publishes the packages named:
+# the core first, then the ones that depend on it.
 #
-#   bash scripts/release.sh             publish
-#   bash scripts/release.sh --dry-run   build, check, and pack each package into a temporary
-#                                       directory: no registry, no token needed
+#   bash scripts/release.sh                          everything
+#   bash scripts/release.sh posipaki                  the core alone, as a patch
+#   bash scripts/release.sh --dry-run [package ...]   pack where a token would be needed
 #
-# The tree has to be clean, and every package has to name the core's version: a 0.x caret
-# never takes the next minor, so a package left on the old range installs a second posipaki
-# beside the first one.
+# A package whose version is already on the registry is not published again — the list of
+# what goes out is the caller's, and nothing here asks the registry what it already has.
+#
+# The tree has to be clean, and every package has to name a range that takes the core's
+# version: a 0.x caret never passes the next minor, so a package left on the old range
+# installs a second posipaki beside the first one.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 DRY=false
-if [ "${1:-}" = "--dry-run" ]; then DRY=true; shift; fi
+WANTED=()
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY=true ;;
+    *) WANTED+=("$arg") ;;
+  esac
+done
 
 # The packages that are published beside the core, in the order they go out.
 PACKAGES=(remote-bwrap remote-podman remote-ssh durable-actor posipaki-erlang-bridge)
@@ -46,8 +55,30 @@ STATED="$(sed -n 's/^export const LIB_VERSION = "\([^"]*\)";$/\1/p' src/version.
 
 for name in "${PACKAGES[@]}"; do
   range="$(json "$ROOT/packages/$name/package.json" dependencies.posipaki)"
-  [ "$range" = "^$VERSION" ] || refuse "packages/$name names posipaki $range, and this release is $VERSION"
+  # A 0.x caret covers one minor, so a patch release needs no new range: what has to hold is that
+  # the range this package names takes the version being published.
+  case "$range" in
+    "^${VERSION%.*}".*) ;;
+    *) refuse "packages/$name names posipaki $range, which does not take $VERSION" ;;
+  esac
 done
+
+# What this run publishes, and where each one lives.
+TARGETS=("$ROOT")
+if [ ${#WANTED[@]} -gt 0 ]; then
+  TARGETS=()
+  for name in "${WANTED[@]}"; do
+    if [ "$name" = posipaki ]; then
+      TARGETS+=("$ROOT")
+    elif [ -d "$ROOT/packages/$name" ]; then
+      TARGETS+=("$ROOT/packages/$name")
+    else
+      refuse "no package named $name; the core is 'posipaki', the rest are directories under packages/"
+    fi
+  done
+else
+  for name in "${PACKAGES[@]}"; do TARGETS+=("$ROOT/packages/$name"); done
+fi
 
 echo "building $VERSION"
 bash "$ROOT/scripts/build.sh"
@@ -70,9 +101,8 @@ out() {
   fi
 }
 
-out "$ROOT"
-for name in "${PACKAGES[@]}"; do
-  out "$ROOT/packages/$name"
+for dir in "${TARGETS[@]}"; do
+  out "$dir"
 done
 
 if [ "$DRY" = true ]; then echo "packed $VERSION"; else echo "released $VERSION"; fi
