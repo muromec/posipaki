@@ -178,13 +178,15 @@ export async function bytesOf(stream: AsyncIterable<Uint8Array>): Promise<Uint8A
   return all;
 }
 
-
 // ── the checksum ───────────────────────────────────────────────────────────
 //
-// CRC-32, because it is the one the runtime already has: `Bun.hash.crc32` costs 0.1 ms for a
-// 64 KiB chunk here and a table written in TypeScript costs 65 ms on a box without a JIT.  The
-// numbers are in docs/proposals/streams.md; the polynomial is the same everywhere, so either
-// side verifies the other's.
+// CRC-32, because it is the one the runtime already has: the builtin costs 0.1 ms for a 64 KiB
+// chunk here and a table written in TypeScript costs 65 ms on a box without a JIT.  The numbers
+// are in docs/proposals/streams.md; the polynomial is the same everywhere, so either side
+// verifies the other's.
+//
+// Node's `zlib` is asked first and by name, so this is a node builtin lookup: bun answers it too,
+// being a node here.  The table is for a runtime that has neither.
 
 type Crc = (bytes: Uint8Array) => number;
 
@@ -192,13 +194,6 @@ let pvtCrc: Crc | null = null;
 
 function crcOf(): Crc {
   if (pvtCrc !== null) return pvtCrc;
-  const bun = (globalThis as { Bun?: { hash?: { crc32?: (data: Uint8Array) => number } } }).Bun;
-  if (typeof bun?.hash?.crc32 === "function") {
-    const native = bun.hash.crc32;
-    pvtCrc = (bytes) => native(bytes) >>> 0;
-    return pvtCrc;
-  }
-  // Node 22 has it on `zlib`, reachable without importing anything the browser cannot parse.
   const builtin = (globalThis as { process?: { getBuiltinModule?: (name: string) => unknown } }).process
     ?.getBuiltinModule?.("node:zlib") as { crc32?: (data: Uint8Array) => number } | undefined;
   if (typeof builtin?.crc32 === "function") {
