@@ -13,3 +13,4 @@ export {
 } from "./node/listener.js";
 export { BinaryPort, Utf8Port, type ProcessPortArgs } from "./node/process.js";
 export { socketChannel, type SocketOptions } from "./node/socket.js";
+export { fileChannel } from "./node/file/file.js";
