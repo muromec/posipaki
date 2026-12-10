@@ -36,6 +36,11 @@ describe("the low level", () => {
 
     expect(reaching(low, (said) => said.includes("/config/") || said.endsWith("/index.js"))).toEqual([]);
   });
+
+  it("holds no actor: nothing there is built out of defineActor", () => {
+    const low = [...sources("node"), ...sources("epmd"), ...sources("connection"), ...sources("etf")];
+    expect(low.filter((file) => readFileSync(file, "utf8").includes("defineActor"))).toEqual([]);
+  });
 });
 
 describe("the config", () => {

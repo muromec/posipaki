@@ -51,6 +51,7 @@ import {
 import { atom, binary, integer, isTerm, list, reference, render, tuple, type Term } from "../etf/terms.ts";
 import { toValue, type Value } from "../etf/values.ts";
 import { withTimeout } from "../timeout.ts";
+import { NetKernel } from "../rpc/net-kernel.ts";
 
 /**
  * A term, either direction.
@@ -280,21 +281,12 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
     void sent.finally(() => sending.delete(sent));
   };
 
-  /**
-   * The names this node answers itself, before any process is looked up: `net_kernel`, which is how a stock node asks
-   * to be let in. A watch on one is kept and never fired, because there is nothing here that ends; a question to one is
-   * answered by the node.
-   */
-  const selfServed = new Set(["net_kernel"]);
-
   /** Records a watch another node set, or answers `noproc` when the address names nobody here. */
   const startWatch = (messages: Channel<WireMessage>, from: Term, to: Term, ref: Term): void => {
     if (ref.kind !== "ref" || from.kind !== "pid") {
       console.error(`erlang-node: ${launch.name} was asked to watch without a ref to answer by: ${render(ref)}`);
       return;
     }
-    // A name this node answers itself is there as long as the node is: the watch is kept, and nothing ends it.
-    if (to.kind === "atom" && selfServed.has(to.name)) return;
     const process = to.kind === "atom" ? (byName.get(to.name) ?? null) : byPid(to);
     if (process === null) {
       // An address nobody answers is a watch that ends at once: erts says `noproc` rather than leaving it open.
@@ -324,35 +316,6 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
       void controlTo(peer, { kind: "exit", from: pidFor(process), to: peer, reason }).catch(() => undefined);
     }
     linked.delete(process.id);
-  };
-
-  /**
-   * A stock node asking to be let in: `net_kernel`'s own question, asked of the name this node answers itself.
-   *
-   * The call is `{'$gen_call', {From, Tag}, {is_auth, Node}}` and the answer is `{Tag, yes}` at `From`, with the tag sent
-   * back exactly as it arrived — `[alias | Ref]` when the caller minted an alias for its reply. The caller puts a node it
-   * gets no answer from out of its table at once, so a name this node leaves unanswered is a node `net_adm:ping` calls
-   * `pang` about after a handshake that worked.
-   */
-  const answerNetKernel = (from: Term, payload: Term, messages: Channel<WireMessage>): void => {
-    const call = payload.kind === "tuple" ? payload.items : [];
-    const asked = call[2];
-    const authorised =
-      call[0]?.kind === "atom" &&
-      call[0].name === "$gen_call" &&
-      asked?.kind === "tuple" &&
-      asked.items[0]?.kind === "atom" &&
-      asked.items[0].name === "is_auth";
-    if (!authorised) {
-      console.error(`erlang-node: ${launch.name} was asked ${render(payload)} of net_kernel, and answers only is_auth`);
-      return;
-    }
-    const tag = call[1]?.kind === "tuple" ? call[1].items[1] : undefined;
-    if (tag === undefined) {
-      console.error(`erlang-node: ${launch.name} was asked ${render(payload)}, which names no tag to answer with`);
-      return;
-    }
-    void messages.send({ kind: "message", control: { kind: "send", to: from }, payload: tuple(tag, atom("yes")) });
   };
 
   /** What another node says, read on the connection it said it on: a message goes to the process it names, a watch is kept. */
@@ -396,12 +359,6 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
       return;
     }
     if (control.kind !== "send" && control.kind !== "regSend") return;
-
-    // A name this node answers itself: `net_kernel` lets a node in, and no process here receives it.
-    if (control.kind === "regSend" && selfServed.has(control.to)) {
-      answerNetKernel(control.from, said.payload ?? atom(""), messages);
-      return;
-    }
     const process = control.kind === "regSend" ? (byName.get(control.to) ?? null) : byPid(control.to);
     if (process === null) {
       // A pid minted for a question is served by nothing: the RPC answer is read here, not delivered to a process.
@@ -957,6 +914,11 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
     throw error;
   }
 
+  // The node's own process: `net_kernel`, the name another node asks to be let in. It is a process here as it is on an
+  // Erlang node, so a watch on that name resolves, a call is delivered, and the dispatcher knows none of it.
+  const netKernel = await NetKernel.spawn(undefined);
+  registerProcess("net_kernel", netKernel, { raw: true });
+
   const made: ErlangNode = {
     name: launch.name,
     creation,
@@ -995,6 +957,8 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
       // By name first: nothing new is started against a node that is going.
       running.delete(launch.name);
       await registration?.close();
+      // The node's own process goes with it: a name this node served is not a name it keeps serving.
+      await netKernel.stop();
       for (const stop of reading.values()) stop();
       reading.clear();
       byName.clear();

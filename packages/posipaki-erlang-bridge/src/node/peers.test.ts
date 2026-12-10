@@ -145,7 +145,9 @@ describe("another node", () => {
   });
   it("gives a process one pid, minted once, and answers its process by that pid", async () => {
     const { node, proc, pid } = await served("answer");
-    expect(pid).toEqual({ kind: "pid", node: "probe@127.0.0.1", id: 1, serial: 0, creation: node.creation });
+    // The node mints a pid for the process it serves itself before this one, so the number is not the test: that it is
+    // this process's pid, of this node and this incarnation, and that the node answers it back, is.
+    expect(pid).toMatchObject({ kind: "pid", node: "probe@127.0.0.1", serial: 0, creation: node.creation });
     expect(node.pidOf(proc)).toBe(pid);
 
     expect(node.processOf(pid)).toBe(proc);
