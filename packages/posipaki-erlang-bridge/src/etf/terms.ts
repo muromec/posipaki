@@ -21,7 +21,11 @@ export type Term<Also = never> =
   | { kind: "binary"; bytes: Buffer }
   | { kind: "string"; value: string }
   | { kind: "tuple"; items: Term<Also>[] }
-  | { kind: "list"; items: Term<Also>[] }
+  /**
+   * A list, and the tail it ends in when that is not `[]`: an Erlang cons, which a node writes for a reply tag,
+   * `[alias | Ref]`. An absent tail is the empty list.
+   */
+  | { kind: "list"; items: Term<Also>[]; tail?: Term<Also> }
   | { kind: "map"; pairs: Array<[Term<Also>, Term<Also>]> }
   | { kind: "pid"; node: string; id: number; serial: number; creation: number }
   /**
@@ -165,10 +169,10 @@ export class TermReader {
       case 108: {
         const items = this.items(this.u32());
         const tail = this.term();
-        if (tail.kind !== "list" || tail.items.length > 0) {
-          throw new Error("this script reads proper lists only, and this one does not end in []");
-        }
-        return { kind: "list", items };
+        // A tail that is a list of its own is spliced in, so one list has one shape: what Erlang prints as [1, 2] is
+        // one list here, and only a tail that is not a list is kept as a tail.
+        if (tail.kind === "list") return { kind: "list", items: [...items, ...tail.items], ...(tail.tail ? { tail: tail.tail } : {}) };
+        return { kind: "list", items, tail };
       }
       case 109:
         return { kind: "binary", bytes: this.take(this.u32()) };
@@ -283,7 +287,7 @@ export function render(term: Term): string {
     case "tuple":
       return `{${term.items.map(render).join(", ")}}`;
     case "list":
-      return `[${term.items.map(render).join(", ")}]`;
+      return `[${term.items.map(render).join(", ")}${term.tail === undefined ? "" : ` | ${render(term.tail)}`}]`;
     case "map":
       return `#{${term.pairs.map(([key, value]) => `${render(key)} => ${render(value)}`).join(", ")}}`;
     case "pid":
@@ -332,11 +336,12 @@ export function write(term: Term): Buffer {
       return Buffer.concat([head, ...items]);
     }
     case "list": {
-      if (term.items.length === 0) return Buffer.from([106]); // NIL_EXT
+      if (term.items.length === 0) return term.tail === undefined ? Buffer.from([106]) : write(term.tail); // NIL_EXT
       const head = Buffer.alloc(5);
       head[0] = 108; // LIST_EXT
       head.writeUInt32BE(term.items.length, 1);
-      return Buffer.concat([head, ...term.items.map(write), Buffer.from([106])]);
+      const tail = term.tail === undefined ? Buffer.from([106]) : write(term.tail);
+      return Buffer.concat([head, ...term.items.map(write), tail]);
     }
     case "map": {
       const head = Buffer.alloc(5);

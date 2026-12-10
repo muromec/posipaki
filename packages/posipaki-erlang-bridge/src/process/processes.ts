@@ -59,8 +59,10 @@ export function forWire(term: VisibleTerm, pidOf: (process: AnyProcess) => PidTe
   switch (term.kind) {
     case "tuple":
       return { kind: "tuple", items: term.items.map((item) => forWire(item, pidOf)) };
-    case "list":
-      return { kind: "list", items: term.items.map((item) => forWire(item, pidOf)) };
+    case "list": {
+      const items = term.items.map((item) => forWire(item, pidOf));
+      return term.tail === undefined ? { kind: "list", items } : { kind: "list", items, tail: forWire(term.tail, pidOf) };
+    }
     case "map":
       return { kind: "map", pairs: term.pairs.map(([key, value]) => [forWire(key, pidOf), forWire(value, pidOf)]) };
     case "atom":
@@ -91,8 +93,10 @@ export function fromWire(term: Term, readers: Readers): VisibleTerm {
     }
     case "tuple":
       return { kind: "tuple", items: term.items.map((item) => fromWire(item, readers)) };
-    case "list":
-      return { kind: "list", items: term.items.map((item) => fromWire(item, readers)) };
+    case "list": {
+      const items = term.items.map((item) => fromWire(item, readers));
+      return term.tail === undefined ? { kind: "list", items } : { kind: "list", items, tail: fromWire(term.tail, readers) };
+    }
     case "map":
       return {
         kind: "map",
@@ -116,7 +120,7 @@ export function show(term: VisibleTerm): string {
     case "tuple":
       return `{${term.items.map(show).join(", ")}}`;
     case "list":
-      return `[${term.items.map(show).join(", ")}]`;
+      return `[${term.items.map(show).join(", ")}${term.tail === undefined ? "" : ` | ${show(term.tail)}`}]`;
     case "map":
       return `#{${term.pairs.map(([key, value]) => `${show(key)} => ${show(value)}`).join(", ")}}`;
     default:

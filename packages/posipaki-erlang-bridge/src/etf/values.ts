@@ -8,11 +8,15 @@
 import { isProcess, type AnyProcess } from "posipaki";
 
 import type { ErlangProcess, VisibleTerm } from "../process/processes.ts";
-import { atom, binary, integer, isRawEtf, list, map as mapTerm, tuple, type Term } from "./terms.ts";
+import { atom, binary, integer, isRawEtf, list, map as mapTerm, rawEtf, tuple, type Term } from "./terms.ts";
 
 /** An Erlang list, which an array cannot stand for because an array is a tuple. */
 export class ErlangList {
-  constructor(readonly items: readonly Value[]) {}
+  constructor(
+    readonly items: readonly Value[],
+    /** What the list ends in when that is not `[]`: an Erlang cons, `[alias | Ref]`. */
+    readonly tail?: Value,
+  ) {}
 }
 
 /** What a handler works with, both ways. */
@@ -44,7 +48,10 @@ export function toValue(term: VisibleTerm): Value {
     case "tuple":
       return term.items.map(toValue);
     case "list":
-      return new ErlangList(term.items.map(toValue));
+      return new ErlangList(
+        term.items.map(toValue),
+        term.tail === undefined ? undefined : toValue(term.tail),
+      );
     case "map":
       return new Map(term.pairs.map(([key, value]): [Value, Value] => [toValue(key), toValue(value)]));
     case "process":
@@ -68,7 +75,11 @@ export function toTerm(value: Value, pidOf: (process: AnyProcess) => Term): Term
   if (typeof value === "string") return { kind: "string", value };
   if (typeof value === "number") return integer(value);
   if (value instanceof Uint8Array) return binary(value);
-  if (value instanceof ErlangList) return list(...value.items.map((item) => toTerm(item, pidOf)));
+  if (value instanceof ErlangList) {
+    const items = value.items.map((item) => toTerm(item, pidOf));
+    if (value.tail === undefined) return list(...items);
+    return rawEtf({ kind: "list", items, tail: toTerm(value.tail, pidOf) });
+  }
   if (value instanceof Map) {
     return mapTerm(...[...value.entries()].map(([key, item]): [Term, Term] => [toTerm(key, pidOf), toTerm(item, pidOf)]));
   }
