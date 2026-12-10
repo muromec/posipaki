@@ -115,7 +115,13 @@ export interface NodeOptions {
   readonly epmd?: { readonly port?: number; readonly start?: "auto" | "never" };
   /** The incarnation every pid this node mints carries, so two runs of one name are told apart. Default: 32 bits drawn. */
   readonly creation?: number;
-  /** The flags this node offers in a handshake. Default: the mandatory set. */
+  /**
+   * The flags this node offers in a handshake. Default: the mandatory set.
+   *
+   * `DFLAG_PUBLISHED` (`0x1000` in the low word) is not among them, so another node reads this one as hidden: it answers
+   * to `nodes(hidden)` and not to `nodes()`, and `global` does not reach it. Publishing is a claim to take part in the
+   * mesh's global name space, which this side answers none of, so it stays a caller's decision rather than a default.
+   */
   readonly flags?: readonly [high: number, low: number];
   /**
    * Whether this node's name is put in the mapper. Default true.
