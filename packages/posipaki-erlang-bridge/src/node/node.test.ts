@@ -221,6 +221,25 @@ describe("a node", () => {
     await arrived.waitFor(1);
   });
 
+  // A node being let in: net_kernel's own question, asked of the name this node serves itself. The caller's tag is an
+  // improper list — `[alias | Ref]` — and the answer goes back with that same tag, to the pid the caller named.
+  it("answers a node asking to be authorized, with the tag that was minted for the call", async () => {
+    const { peer, frames, arrived } = await serving();
+    const tag = { kind: "list" as const, items: [atom("alias")], tail: reference(PEER, 9) };
+    await peer.send({
+      kind: "message",
+      control: { kind: "regSend", from: PEER_PID, to: "net_kernel" },
+      payload: tuple(atom("$gen_call"), tuple(PEER_PID, tag), tuple(atom("is_auth"), atom(SELF))),
+    });
+    await arrived.waitFor(1);
+
+    const answer = frames[0];
+    expect(answer?.kind).toBe("message");
+    if (answer?.kind !== "message") return;
+    expect(answer.control.kind === "send" && answer.control.to).toEqual(PEER_PID);
+    expect(answer.payload).toEqual(tuple(tag, atom("yes")));
+  });
+
   it("stops serving a process that ends", async () => {
     const { answerer, peer } = await serving();
     let said: () => void = () => undefined;

@@ -87,8 +87,18 @@ describe("terms", () => {
     expect(() => read(bytes(0xff))).toThrow("the term format tag 255 at byte 0 is not read by this script");
   });
 
-  it("refuses a list that does not end in []", () => {
-    expect(() => read(bytes(108, 0, 0, 0, 1, 97, 1, 97, 2))).toThrow("proper lists only");
+  // A list whose last cell points at something other than []: what a node writes as [alias | Ref], and the tag a
+  // gen_server call carries so its answer can be sent to the alias rather than to the calling process.
+  it("reads a list that ends in a tail, and writes the tail back", () => {
+    const term = read(bytes(108, 0, 0, 0, 1, 97, 1, 97, 2));
+    expect(term).toEqual({ kind: "list", items: [{ kind: "int", value: 1 }], tail: { kind: "int", value: 2 } });
+    expect(render(term)).toBe("[1 | 2]");
+    expect([...write(term)]).toEqual([108, 0, 0, 0, 1, 97, 1, 97, 2]);
+  });
+
+  it("reads a tail that is itself a list as one list", () => {
+    const term = read(bytes(108, 0, 0, 0, 1, 97, 1, 108, 0, 0, 0, 1, 97, 2, 106));
+    expect(render(term)).toBe("[1, 2]");
   });
 
   it("refuses a binary whose last byte is partly used", () => {
