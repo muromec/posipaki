@@ -3,7 +3,7 @@
 // Real named pipes in a scratch directory, because the whole of this medium is how the two ends open them:
 // a fake would test the fiction rather than the open order.
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -119,5 +119,25 @@ describe("fifoListener", () => {
     await writeFile(pair.read, "a regular file");
 
     await expect(makeFifoPair(pair)).rejects.toThrow(/is not a fifo/);
+  });
+});
+
+describe("makeFifoPair", () => {
+  // A pair another uid has to open cannot be 0600: the mode is the caller's to state, and the default stays as it was.
+  it("makes the pair with the mode it is given", async () => {
+    const dir = await scratch();
+    const pair: FifoPair = { read: join(dir, "in.fifo"), write: join(dir, "out.fifo") };
+    await makeFifoPair(pair, { mode: "0660" });
+    for (const path of [pair.read, pair.write]) {
+      const mode = (await stat(path)).mode & 0o777;
+      expect(mode.toString(8)).toBe("660");
+    }
+  });
+
+  it("makes the pair 0600 when no mode is given", async () => {
+    const dir = await scratch();
+    const pair: FifoPair = { read: join(dir, "in.fifo"), write: join(dir, "out.fifo") };
+    await makeFifoPair(pair);
+    expect(((await stat(pair.read)).mode & 0o777).toString(8)).toBe("600");
   });
 });

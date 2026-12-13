@@ -12,12 +12,18 @@ import { makeFifoPair } from "../fifo.js";
 import { jsonSeam } from "../seam.js";
 import { fifoByteChannel } from "./fifo-port.js";
 
-export function commandSpawner(command: string[]): () => Promise<Channel> {
+/** What a caller may say about the pair a spawned command meets. */
+export interface CommandSpawnerOptions {
+  /** The mode of the fifo pair the child opens; `0600` unless the caller says otherwise (`makeFifoPair`). */
+  readonly mode?: string;
+}
+
+export function commandSpawner(command: string[], options: CommandSpawnerOptions = {}): () => Promise<Channel> {
   return async () => {
     const basePath = join(tmpdir(), `posipaki-${randomUUID()}`);
     // The pair as the child meets it: it reads `.out` and writes `.in`.  Made before the child exists,
     // so the child's own open finds it waiting rather than making it late.
-    await makeFifoPair({ read: `${basePath}.out`, write: `${basePath}.in` });
+    await makeFifoPair({ read: `${basePath}.out`, write: `${basePath}.in` }, { mode: options.mode });
 
     const child = spawn(
       command[0],

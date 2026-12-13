@@ -42,19 +42,31 @@ async function atPath(path: string): Promise<"missing" | "fifo" | "other"> {
   }
 }
 
+/** How the pair is made: the mode it carries, and `0600` unless a caller says otherwise. */
+export interface FifoPairOptions {
+  /**
+   * The mode given to `mkfifo`, four octal digits.  `0600` is the default and the only safe one when both ends run as
+   * this process; a pair another user must open needs `0660` and a group both are in, because a fifo's `open()` is
+   * checked against its mode.
+   */
+  readonly mode?: string;
+}
+
 /**
  * Make the pair unless it is already there.  A fifo is a file and one pair serves every connection, so
  * nothing is recreated; something that is not a fifo where the pair goes is refused rather than worked
  * around, because a regular file read as input is a silence nobody can explain.
  */
-export async function makeFifoPair(pair: FifoPair): Promise<void> {
+export async function makeFifoPair(pair: FifoPair, options: FifoPairOptions = {}): Promise<void> {
+  const mode = options.mode ?? "0600";
+  if (!/^[0-7]{4}$/.test(mode)) throw new Error(`makeFifoPair: ${mode} is not a four-digit octal mode`);
   await mkdir(dirname(pair.read), { recursive: true });
   await mkdir(dirname(pair.write), { recursive: true });
   for (const path of [pair.read, pair.write]) {
     const there = await atPath(path);
     if (there === "fifo") continue;
     if (there === "other") throw new Error(`makeFifoPair: ${path} is not a fifo`);
-    await runMkfifo("mkfifo", ["-m", "0600", path]);
+    await runMkfifo("mkfifo", ["-m", mode, path]);
   }
 }
 
