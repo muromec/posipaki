@@ -7,14 +7,41 @@
 // A write by anybody in this process wakes every channel on the path, this one included; that is how a sent
 // frame comes back to the same reader, and how two channels on one journal see one sequence.
 
-import { appendFile, open, rename, stat, writeFile } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { appendFile, link, open, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { createGzip } from 'node:zlib';
 
 import { ChannelClosed, type Channel } from '../../channel.js';
 
 import { readBinaryFile, type FileMessage } from './read.js';
 import { wakeOn } from './wake.js';
 import { writeBinaryFile } from './write.js';
+
+/** Flush a file's bytes to disk before it takes the place of another. */
+async function syncFile(path: string): Promise<void> {
+  const file = await open(path, 'r+');
+  try {
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+}
+
+/** Flush the directory entry a rename changed, where the filesystem allows it. */
+async function syncDir(path: string): Promise<void> {
+  try {
+    const dir = await open(dirname(path), 'r');
+    try {
+      await dir.sync();
+    } finally {
+      await dir.close();
+    }
+  } catch {
+    // Some filesystems refuse a directory sync; the rename itself is still atomic.
+  }
+}
 
 /** Where this channel has read up to: every frame it has handed over ends at this offset. */
 export function fileChannel(path: string): Channel<Uint8Array, string> {
@@ -62,32 +89,60 @@ export function fileChannel(path: string): Channel<Uint8Array, string> {
   }
   let staging: Staged | null = null;
   /**
-   * Rotate: rename the file to `to` (default `<path>.old`), start an empty file at the path, and read the next write
-   * from its start.  Reads in flight finish first and writes already asked for are already in the file; a write asked
-   * for afterwards waits for this one.  Bytes not yet read go with the renamed file.
+   * Rotate: keep the old file at `to` (default `<path>.old`) and start an empty file at the path in one atomic swap.
+   *
+   * The old inode is hard-linked to `to` first, then an empty temp file is renamed over the path, so the path never
+   * goes missing and the archive is the bytes that were there.  With `gzip` the archive is compressed to `<to>.gz`
+   * and the uncompressed link removed.  Writes already asked for are in the old file; a write asked for afterwards
+   * waits for the rotation so it lands in the new one.  Bytes not yet read stay in the archive.
    */
-  const rotate = (to: string): void => {
-    // What is already being written, captured now: a send asked for after this rotation is queued behind it, and
-    // awaiting the live variable would wait on a promise that waits on this task.
-    const pending = writing;
-    const task = reading.then(async () => {
+  const rotate = (to: string, compress: boolean): void => {
+    // What is already being written, captured now: a send asked for after this rotation is queued behind it.
+    const before = Promise.all([writing, rotating]).then(() => undefined);
+    const task = (async () => {
       if (ended !== null) return;
-      await pending;
+      await before;
+      if (ended !== null) return;
+      if (to === path) throw new Error('a rotation cannot archive the log onto itself');
+      let archive: string | null = null;
       try {
-        await rename(path, to);
+        await stat(path);
+        archive = to;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
-      await writeFile(path, '');
+      const temp = `${path}.rotate`;
+      await writeFile(temp, '');
+      if (archive !== null) {
+        // Keep the old inode under the archive name before the swap, replacing an earlier archive of that name.
+        try {
+          await unlink(archive);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        }
+        await link(path, archive);
+      }
+      // Let a read in flight finish relaying the old file before the swap.
+      await reading;
+      await rename(temp, path);
+      await syncDir(path);
       cursor = 0;
-    });
+      if (archive !== null && compress) {
+        const gz = `${archive}.gz`;
+        const gzTemp = `${gz}.tmp`;
+        await pipeline(createReadStream(archive), createGzip(), createWriteStream(gzTemp));
+        await syncFile(gzTemp);
+        await rename(gzTemp, gz);
+        await syncDir(gz);
+        await unlink(archive);
+      }
+    })();
     const settled = task.then(
       () => undefined,
       (error: unknown) => {
         for (const failer of failers) failer(error);
       },
     );
-    reading = settled;
     rotating = settled;
   };
 
@@ -126,25 +181,11 @@ export function fileChannel(path: string): Channel<Uint8Array, string> {
     const task = Promise.all([before, stage.writes]).then(async () => {
       if (stage.error !== undefined) throw stage.error;
       if (ended !== null) return;
-      const file = await open(stage.path, 'r+');
-      try {
-        await file.sync();
-      } finally {
-        await file.close();
-      }
+      await syncFile(stage.path);
       await reading;
       await rename(stage.path, path);
+      await syncDir(path);
       cursor = 0;
-      try {
-        const dir = await open(dirname(path), 'r');
-        try {
-          await dir.sync();
-        } finally {
-          await dir.close();
-        }
-      } catch {
-        // Some filesystems refuse a directory sync; the rename itself is still atomic.
-      }
       await restart();
     });
     const settled = task.then(
@@ -227,15 +268,15 @@ export function fileChannel(path: string): Channel<Uint8Array, string> {
      * flushes it and renames it over the path in one step, then reads the new log from its start.  A crash before
      * the commit leaves the old log intact.
      *
-     * `{ op: 'rotate', to?: string }` renames the file to `to` (default `<path>.old`) and starts an empty one at the
-     * path.  `to` is taken relative to the file's directory.
+     * `{ op: 'rotate', to?: string, gzip?: boolean }` starts an empty log at the path in one atomic swap and keeps
+     * the old file at `to` (default `<path>.old`), beside the path; `gzip: true` compresses that archive to `<to>.gz`.
      */
     control(command) {
       if (command.op === 'rewrite') return beginRewrite();
       if (command.op === 'commit') return commitRewrite();
       if (command.op !== 'rotate') return;
       const to = typeof command.to === 'string' && command.to !== '' ? resolve(dirname(path), command.to) : `${path}.old`;
-      rotate(to);
+      rotate(to, command.gzip === true);
     },
   };
 }

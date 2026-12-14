@@ -9,6 +9,7 @@ import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -187,5 +188,27 @@ describe('a file, rewritten in place', () => {
     await again.send(new TextEncoder().encode('compact\n'));
     again.control({ op: 'commit' });
     await until(() => readFileSync(path, 'utf8') === 'compact\n', 'the second rewrite');
+  });
+});
+
+describe('a file, rotated and archived', () => {
+  it('keeps the old file as the archive, and gzips it when asked', async () => {
+    const { path, channel } = await file('old log\n');
+    channel.control({ op: 'rotate', to: 'archive.jsonl', gzip: true });
+    const archive = join(dirname(path), 'archive.jsonl');
+    const gz = `${archive}.gz`;
+    await until(() => existsSync(gz), 'the gzipped archive');
+    expect(gunzipSync(readFileSync(gz)).toString()).toBe('old log\n');
+    expect(existsSync(archive)).toBe(false);
+    expect(readFileSync(path, 'utf8')).toBe('');
+  });
+
+  it('keeps the old file as a plain archive when gzip is not asked for', async () => {
+    const { path, channel } = await file('old log\n');
+    channel.control({ op: 'rotate', to: 'archive.jsonl' });
+    const archive = join(dirname(path), 'archive.jsonl');
+    await until(() => existsSync(archive), 'the archive');
+    expect(readFileSync(archive, 'utf8')).toBe('old log\n');
+    expect(readFileSync(path, 'utf8')).toBe('');
   });
 });
