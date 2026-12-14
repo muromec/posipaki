@@ -8,7 +8,7 @@
 // frame comes back to the same reader, and how two channels on one journal see one sequence.
 
 import { createReadStream, createWriteStream } from 'node:fs';
-import { appendFile, link, open, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, open, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
@@ -89,12 +89,13 @@ export function fileChannel(path: string): Channel<Uint8Array, string> {
   }
   let staging: Staged | null = null;
   /**
-   * Rotate: keep the old file at `to` (default `<path>.old`) and start an empty file at the path in one atomic swap.
+   * Rotate: keep a frozen copy of the old file at `to` (default `<path>.old`) and start an empty file at the path.
    *
-   * The old inode is hard-linked to `to` first, then an empty temp file is renamed over the path, so the path never
-   * goes missing and the archive is the bytes that were there.  With `gzip` the archive is compressed to `<to>.gz`
-   * and the uncompressed link removed.  Writes already asked for are in the old file; a write asked for afterwards
-   * waits for the rotation so it lands in the new one.  Bytes not yet read stay in the archive.
+   * The archive is made first, into a temp file and renamed into place, so a crash before the swap leaves the old
+   * log at the path and a complete archive that no later append can change.  The path is then replaced by an empty
+   * temp file in one rename, so it never goes missing.  `gzip: true` writes a compressed archive to `<to>.gz`
+   * instead of the plain one.  Writes already asked for are in the old file; a write asked for afterwards waits for
+   * the rotation so it lands in the new one.
    */
   const rotate = (to: string, compress: boolean): void => {
     // What is already being written, captured now: a send asked for after this rotation is queued behind it.
@@ -104,38 +105,42 @@ export function fileChannel(path: string): Channel<Uint8Array, string> {
       await before;
       if (ended !== null) return;
       if (to === path) throw new Error('a rotation cannot archive the log onto itself');
-      let archive: string | null = null;
+      let hadOld = false;
       try {
         await stat(path);
-        archive = to;
+        hadOld = true;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
+      // Let a read in flight finish relaying the old file before it is copied and replaced.
+      await reading;
+      if (hadOld) {
+        if (compress) {
+          const gz = `${to}.gz`;
+          const gzTemp = `${gz}.tmp`;
+          await pipeline(createReadStream(path), createGzip(), createWriteStream(gzTemp));
+          await syncFile(gzTemp);
+          await rename(gzTemp, gz);
+          await syncDir(gz);
+          // An uncompressed archive at the same name is superseded by this one.
+          try {
+            await unlink(to);
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+          }
+        } else {
+          const copyTemp = `${to}.tmp`;
+          await copyFile(path, copyTemp);
+          await syncFile(copyTemp);
+          await rename(copyTemp, to);
+          await syncDir(to);
+        }
+      }
       const temp = `${path}.rotate`;
       await writeFile(temp, '');
-      if (archive !== null) {
-        // Keep the old inode under the archive name before the swap, replacing an earlier archive of that name.
-        try {
-          await unlink(archive);
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-        }
-        await link(path, archive);
-      }
-      // Let a read in flight finish relaying the old file before the swap.
-      await reading;
       await rename(temp, path);
       await syncDir(path);
       cursor = 0;
-      if (archive !== null && compress) {
-        const gz = `${archive}.gz`;
-        const gzTemp = `${gz}.tmp`;
-        await pipeline(createReadStream(archive), createGzip(), createWriteStream(gzTemp));
-        await syncFile(gzTemp);
-        await rename(gzTemp, gz);
-        await syncDir(gz);
-        await unlink(archive);
-      }
     })();
     const settled = task.then(
       () => undefined,

@@ -109,7 +109,7 @@ describe("a file, asked whether it has more", () => {
 });
 
 describe('a file, rotated', () => {
-  it('renames what was there, starts empty, and reads the next write from the new file', async () => {
+  it('keeps what was there in .old, starts empty, and reads the next write from the new file', async () => {
     const { path, channel } = await file('old\n');
     const seen: string[] = [];
     channel.onFrame((bytes) => seen.push(decoder.decode(bytes)));
@@ -118,10 +118,13 @@ describe('a file, rotated', () => {
     channel.control({ op: 'rotate' });
     await until(() => existsSync(`${path}.old`), 'the rotated file');
     expect(readFileSync(`${path}.old`, 'utf8')).toBe('old\n');
+    await until(() => readFileSync(path, 'utf8') === '', 'the new empty log');
     expect(readFileSync(path, 'utf8')).toBe('');
 
     await channel.send(new TextEncoder().encode('new\n'));
     await until(() => seen.length === 2, 'the write after the rotation');
+    // The archive is a copy of its own: writing the new log does not change it.
+    expect(readFileSync(`${path}.old`, 'utf8')).toBe('old\n');
     expect(seen.join('')).toBe('old\nnew\n');
   });
 
@@ -198,6 +201,7 @@ describe('a file, rotated and archived', () => {
     const archive = join(dirname(path), 'archive.jsonl');
     const gz = `${archive}.gz`;
     await until(() => existsSync(gz), 'the gzipped archive');
+    await until(() => readFileSync(path, 'utf8') === '', 'the new empty log');
     expect(gunzipSync(readFileSync(gz)).toString()).toBe('old log\n');
     expect(existsSync(archive)).toBe(false);
     expect(readFileSync(path, 'utf8')).toBe('');
@@ -208,6 +212,7 @@ describe('a file, rotated and archived', () => {
     channel.control({ op: 'rotate', to: 'archive.jsonl' });
     const archive = join(dirname(path), 'archive.jsonl');
     await until(() => existsSync(archive), 'the archive');
+    await until(() => readFileSync(path, 'utf8') === '', 'the new empty log');
     expect(readFileSync(archive, 'utf8')).toBe('old log\n');
     expect(readFileSync(path, 'utf8')).toBe('');
   });
