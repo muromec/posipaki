@@ -5,10 +5,10 @@
 // A real file on a temporary directory.  What is proven: what the file already holds is read on the first
 // subscription, a write comes back to the same reader, and a read takes only what it has not taken before.
 
-import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { appendFile, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -215,5 +215,101 @@ describe('a file, rotated and archived', () => {
     await until(() => readFileSync(path, 'utf8') === '', 'the new empty log');
     expect(readFileSync(archive, 'utf8')).toBe('old log\n');
     expect(readFileSync(path, 'utf8')).toBe('');
+  });
+});
+
+describe('a rotation a crash left in flight', () => {
+  const controlFor = (file: string): string => join(dirname(file), `.${basename(file)}.rotate`);
+  const tempFor = (file: string, tag: string): string => join(dirname(file), `.${basename(file)}.${tag}`);
+
+  interface Planned {
+    version: 1;
+    oldPath: string;
+    archivePath: string;
+    newTemp: string;
+    archiveTemp: string;
+    compress: boolean;
+    oldDev: number;
+    oldIno: number;
+    oldSize: number;
+  }
+
+  async function planned(path: string, archive: string, tag: string): Promise<Planned> {
+    const found = statSync(path);
+    const record: Planned = {
+      version: 1,
+      oldPath: path,
+      archivePath: archive,
+      newTemp: tempFor(path, `${tag}new`),
+      archiveTemp: tempFor(archive, `${tag}arc`),
+      compress: false,
+      oldDev: found.dev,
+      oldIno: found.ino,
+      oldSize: found.size,
+    };
+    await writeFile(controlFor(path), JSON.stringify(record));
+    await writeFile(controlFor(archive), JSON.stringify(record));
+    return record;
+  }
+
+  async function workspace(): Promise<{ dir: string; path: string; archive: string }> {
+    const dir = await mkdtemp(join(tmpdir(), 'rotation-crash-'));
+    const path = join(dir, 'log.txt');
+    await writeFile(path, 'old log\n');
+    return { dir, path, archive: join(dir, 'log.txt.old') };
+  }
+
+  it('resumes when the archive was not renamed yet', async () => {
+    const { dir, path, archive } = await workspace();
+    const record = await planned(path, archive, 'a');
+    // A partial archive temp from the interrupted write.
+    await writeFile(record.archiveTemp, 'part');
+    const channel = fileChannel(path);
+    opened.push(async () => {
+      await channel.close();
+      await rm(dir, { recursive: true, force: true });
+    });
+    await until(() => readFileSync(path, 'utf8') === '', 'the new empty log');
+    await until(() => !existsSync(controlFor(path)), 'the control files removed');
+    expect(readFileSync(archive, 'utf8')).toBe('old log\n');
+    expect(existsSync(controlFor(path))).toBe(false);
+    expect(existsSync(controlFor(archive))).toBe(false);
+    expect(existsSync(record.archiveTemp)).toBe(false);
+  });
+
+  it('resumes when the archive was renamed but the new log was not', async () => {
+    const { dir, path, archive } = await workspace();
+    await planned(path, archive, 'b');
+    await writeFile(archive, 'old log\n');
+    const channel = fileChannel(path);
+    opened.push(async () => {
+      await channel.close();
+      await rm(dir, { recursive: true, force: true });
+    });
+    await until(() => readFileSync(path, 'utf8') === '', 'the new empty log');
+    await until(() => !existsSync(controlFor(path)), 'the control files removed');
+    expect(readFileSync(archive, 'utf8')).toBe('old log\n');
+    expect(existsSync(controlFor(path))).toBe(false);
+  });
+
+  it('only cleans up when the new log already took the path', async () => {
+    const { dir, path, archive } = await workspace();
+    const record = await planned(path, archive, 'c');
+    await writeFile(archive, 'old log\n');
+    // The new empty log was already renamed over the path, so it has a different inode than the recorded old one.
+    const moved = join(dir, 'moved-in');
+    await writeFile(moved, '');
+    await rename(moved, path);
+    expect(statSync(path).ino).not.toBe(record.oldIno);
+
+    const channel = fileChannel(path);
+    opened.push(async () => {
+      await channel.close();
+      await rm(dir, { recursive: true, force: true });
+    });
+    await until(() => !existsSync(controlFor(path)), 'the control files removed');
+    expect(readFileSync(path, 'utf8')).toBe('');
+    expect(readFileSync(archive, 'utf8')).toBe('old log\n');
+    expect(existsSync(controlFor(archive))).toBe(false);
   });
 });
