@@ -26,10 +26,16 @@ export function openLog<R>(initial: R[] = []): Log<R> {
       let ended: string | null = null;
       /** Whether the history has gone to its reader: before that it is standing for whoever arrives. */
       let handed = false;
+      /** Records of a rewrite being staged: sent here until a commit swaps them in for the log. */
+      let staging: R[] | null = null;
 
       return {
         async send(record: R): Promise<void> {
           if (ended !== null) throw new ChannelClosed(ended);
+          if (staging !== null) {
+            staging.push(record);
+            return;
+          }
           records.push(record);
           for (const reader of [...readers]) reader(record);
         },
@@ -47,10 +53,39 @@ export function openLog<R>(initial: R[] = []): Log<R> {
         close: async (reason = 'the log is closed') => {
           if (ended !== null) return;
           ended = reason;
+          staging = null;
           readers.clear();
         },
-        info: { records: records.length },
-        control: () => {},
+        get info(): Record<string, unknown> {
+          return { records: records.length };
+        },
+        /**
+         * Commands of the log:
+         *
+         * `{ op: 'rewrite' }` stages a replacement in this channel; sends go there until `{ op: 'commit' }` swaps it
+         * in and hands the new records to every reader.  A close before the commit leaves the log as it was.
+         *
+         * `{ op: 'rotate' }` empties the log.  What is already in a reader's hands stays there; records sent afterwards
+         * arrive at every reader and become what the log holds.
+         */
+        control(command) {
+          if (ended !== null) return;
+          if (command.op === 'rewrite') {
+            staging = [];
+            return;
+          }
+          if (command.op === 'commit') {
+            if (staging === null) return;
+            const next = staging;
+            staging = null;
+            records.length = 0;
+            records.push(...next);
+            for (const record of next) for (const reader of [...readers]) reader(record);
+            return;
+          }
+          if (command.op !== 'rotate') return;
+          records.length = 0;
+        },
         /** What the log holds and has not handed to this channel's reader: standing, until the history is taken. */
         hasFrames: async () => !handed && records.length > 0,
       };

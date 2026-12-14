@@ -12,11 +12,13 @@ import { defineActor, defineMessages, type SpawnedFrom } from 'posipaki';
 import { readMessage, readMessageMaybe, type Channel } from 'posipaki/port';
 
 import type {
-  RecordInMessage,
+  AddRecord,
+  AuthoritativeInMessage,
   RecordOutMessage,
   RecordPublic,
   RecordSpec,
 } from './interface';
+import { rewriteLog, sameState, vacuum } from './vacuum';
 
 /** What the process that owns the log is given: one channel, both ways. */
 /** A record the log handed over, carried into the process's own loop: a fold belongs in a turn, not beside one. */
@@ -30,7 +32,17 @@ export interface AuthoritativeArgs<R> {
   log: Channel<R, string>;
 }
 
-interface Private<R> {
+/** A vacuum under way: the fold being rebuilt, what it must end as, and who waits for the answer. */
+interface Vacuuming<S> {
+  fold: S | null;
+  /** The records the rewrite wrote, as the log will hand them back: `written` of each, in order. */
+  expected: string[];
+  at: number;
+  before: S;
+  requestId: string;
+}
+
+interface Private<S, R, Q> {
   log: Channel<R, string>;
   stopReading: () => void;
   watching: number;
@@ -40,6 +52,14 @@ interface Private<R> {
   awaiting: Map<string, string>;
   /** Whether this process is on its way out: the reading loop stops asking for frames. */
   ended: boolean;
+  /** A vacuum under way, if the log is being rewritten. */
+  vacuuming: Vacuuming<S> | null;
+  /** Vacuum requests waiting for writes to settle or for the one before them to finish. */
+  vacuumQueued: string[];
+  /** Requests that arrived while the log was being rewritten. */
+  heldRequests: AddRecord<Q>[];
+  /** Ids of held requests sent back to this process, so the queued vacuum waits for them. */
+  heldIds: Set<string>;
 }
 
 /** A record as the log will hand it back: what an answer is matched against. */
@@ -59,7 +79,7 @@ export function reasonOf(error: unknown): string {
 export function makeDurableActor<S, R, Q, E = string>(spec: RecordSpec<S, R, Q, E>) {
   return defineActor({
     name: 'durable',
-    inMessages: defineMessages<RecordInMessage<Q> | ApplyRecord<R>>(),
+    inMessages: defineMessages<AuthoritativeInMessage<Q> | ApplyRecord<R>>(),
     outMessages: defineMessages<RecordOutMessage<E>>(),
 
     /**
@@ -71,7 +91,7 @@ export function makeDurableActor<S, R, Q, E = string>(spec: RecordSpec<S, R, Q, 
      */
     async setup(args: AuthoritativeArgs<R>): Promise<{
       public: RecordPublic<S>;
-      private: Private<R>;
+      private: Private<S, R, Q>;
     }> {
       let state: S | null = null;
       for (;;) {
@@ -88,6 +108,10 @@ export function makeDurableActor<S, R, Q, E = string>(spec: RecordSpec<S, R, Q, 
           seen: false,
           ended: false,
           awaiting: new Map(),
+          vacuuming: null,
+          vacuumQueued: [],
+          heldRequests: [],
+          heldIds: new Set(),
         },
       };
     },
@@ -106,23 +130,31 @@ export function makeDurableActor<S, R, Q, E = string>(spec: RecordSpec<S, R, Q, 
     },
 
     handlers: {
-      /** A record that arrived from the log: folded in this process's own turn, so the state subscribers hear it. */
+      /**
+       * A record that arrived from the log: folded in this process's own turn, so the state subscribers hear it.
+       * While a vacuum is rebuilding the fold, the record is one of the records it wrote.
+       */
       APPLY_RECORD(message) {
+        if (this.state.private.vacuuming !== null) return this.foldVacuum(message.record);
         this.reduce(message.record);
       },
-      /** A request: filtered here, and written if the rules allow it.  The answer follows the write back. */
-      async ADD_RECORD(request) {
+      /**
+       * A request: filtered here, and written if the rules allow it.  The answer follows the write back.  A request
+       * that arrives while the log is being rewritten is held until the rewrite is over.
+       */
+      async ADD_RECORD(message) {
         const mine = this.state.private;
-        // `setup` folded what the log held, so this is the whole log: `null` when it held nothing, and that is the
-        // state a first request is judged against.
-        const state = this.state.public.state;
-        const verdict = spec.filter(state, request.request);
-        if ('refuse' in verdict) return this.reject(request.requestId, verdict.refuse);
-        const record = spec.map(state, request.request);
-        this.watch(true);
-        mine.awaiting.set(written(record), request.requestId);
-        // A write that cannot be made is the end of this process: the caller waiting on it hears that it ended.
-        await mine.log.send(record);
+        if (mine.vacuuming !== null) {
+          mine.heldRequests.push(message);
+          return;
+        }
+        mine.heldIds.delete(message.requestId);
+        await this.take(message.requestId, message.request);
+      },
+      /** Rewrite the log as the records that rebuild the state: `vacuum` makes them, the channel rewrite writes them. */
+      VACUUM(message) {
+        this.state.private.vacuumQueued.push(message.requestId);
+        this.startVacuum();
       },
       ATTACH() {
         this.watch(true);
@@ -150,11 +182,101 @@ export function makeDurableActor<S, R, Q, E = string>(spec: RecordSpec<S, R, Q, 
         mine.awaiting.delete(written(record));
         this.emit({ type: 'RECORD_ACCEPTED', requestId } satisfies RecordOutMessage<E>);
         this.watch(false);
+        // A queued vacuum waits for the writes to settle, and a process on its way out has nothing to rewrite for.
+        if (!(mine.seen && mine.watching === 0)) this.startVacuum();
+      },
+
+      /** A request: filtered against the fold, then written.  The answer follows the record back. */
+      async take(requestId: string, request: Q): Promise<void> {
+        const mine = this.state.private;
+        // `setup` folded what the log held, so this is the whole log: `null` when it held nothing, and that is the
+        // state a first request is judged against.
+        const state = this.state.public.state;
+        const verdict = spec.filter(state, request);
+        if ('refuse' in verdict) return this.reject(requestId, verdict.refuse);
+        const record = spec.map(state, request);
+        this.watch(true);
+        mine.awaiting.set(written(record), requestId);
+        // A write that cannot be made is the end of this process: the caller waiting on it hears that it ended.
+        try {
+          await mine.log.send(record);
+        } catch (error) {
+          this.crash(reasonOf(error));
+        }
       },
 
       /** The spec's refusal: the record was not written, and this is why, in the spec's own vocabulary. */
       reject(requestId: string, reason: E): void {
         this.emit({ type: 'RECORD_REJECTED', requestId, reason } satisfies RecordOutMessage<E>);
+        // A refusal writes nothing, so a vacuum queued behind it can go on.
+        this.startVacuum();
+      },
+
+      /** Start the first queued vacuum once nothing else is writing or waiting on the log. */
+      startVacuum(): void {
+        const mine = this.state.private;
+        if (mine.vacuuming !== null) return;
+        if (mine.vacuumQueued.length === 0) return;
+        if (mine.awaiting.size > 0 || mine.heldRequests.length > 0 || mine.heldIds.size > 0) return;
+        const requestId = mine.vacuumQueued[0] as string;
+        mine.vacuumQueued.shift();
+        const before = this.state.public.state;
+        // Nothing was written, so there is nothing to rewrite: the log already holds what rebuilds this state.
+        if (before === null) {
+          this.emit({ type: 'VACUUMED', requestId } satisfies RecordOutMessage<E>);
+          this.startVacuum();
+          return;
+        }
+        let records: R[];
+        try {
+          records = vacuum(spec, before);
+        } catch (error) {
+          this.crash(reasonOf(error));
+          return;
+        }
+        mine.vacuuming = { fold: null, expected: records.map(written), at: 0, before, requestId };
+        // The fold is rebuilt off to the side, from the records the log hands back; the published state stays the old
+        // one until the rewrite is complete, so no observer sees the step through nothing.
+        void rewriteLog(mine.log, records).catch((error: unknown) => this.crash(reasonOf(error)));
+      },
+
+      /** One record the rewrite wrote has come back: fold it aside, and finish when the last one has. */
+      foldVacuum(record: R): void {
+        const mine = this.state.private;
+        const vac = mine.vacuuming;
+        if (vac === null) return;
+        if (vac.at >= vac.expected.length || vac.expected[vac.at] !== written(record)) {
+          this.crash('the log handed a record the vacuum did not write');
+          return;
+        }
+        try {
+          vac.fold = spec.reduce(vac.fold, record);
+        } catch (error) {
+          this.crash(reasonOf(error));
+          return;
+        }
+        vac.at += 1;
+        if (vac.at < vac.expected.length) return;
+        if (!sameState(vac.fold, vac.before)) {
+          this.crash('the rewritten log did not fold back to the state it had');
+          return;
+        }
+        mine.vacuuming = null;
+        this.state.public.state = vac.fold;
+        this.emit({ type: 'VACUUMED', requestId: vac.requestId } satisfies RecordOutMessage<E>);
+        this.flushHeld();
+      },
+
+      /** Put the requests held through the rewrite back in the queue, and let a queued vacuum follow them. */
+      flushHeld(): void {
+        const mine = this.state.private;
+        const held = mine.heldRequests;
+        mine.heldRequests = [];
+        for (const message of held) {
+          mine.heldIds.add(message.requestId);
+          this.ctx.sendSelf(message);
+        }
+        if (held.length === 0) this.startVacuum();
       },
 
       /** Somebody joined or left: the count is what the process lives on. */

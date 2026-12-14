@@ -93,6 +93,36 @@ is the spec it runs (`demo/shapes.ts`) and the test that drives the same chain w
 bun test demo/chain.test.ts
 ```
 
+## Vacuum
+
+An append-only log keeps every change, including the ones a later record made pointless. `vacuum(spec, state)` gives
+the records that rebuild `state` from nothing — `diff(null, state)` — and refuses a spec whose diff does not fold back
+into the state. A log channel that understands `{ op: 'rewrite' }` and `{ op: 'commit' }` is rewritten by the
+authority on a `VACUUM` request: it stages the records through the channel, commits the replacement, folds them aside
+and answers `VACUUMED`. The published state stays the old fold throughout, and a follower is told nothing. A file
+channel stages in a temp file and renames it over the log on commit, so a crash before the commit leaves the old log
+intact.
+
+```ts
+authority.send({ type: 'VACUUM', requestId: 'v-1' });   // → VACUUMED { requestId: 'v-1' }
+await vacuumProcess(authority);                          // the same, with an id of its own
+```
+
+`vacuum(spec, state)` is pure; `vacuumProcess(proc)` asks an authority and waits for the answer.
+
+## A durable log
+
+`openDurableLog(spec, log, options?)` wraps one authority and its log channel in the verbs a caller uses: `add(request)`
+waits for the record and rejects with the spec's refusal, `vacuum()` rewrites the log, `state` is the fold,
+`subscribe(handler)` is called when it changes, and `stop()` ends the process. Pass `spawn` to start the actor through
+a fork in the caller's own tree; without it the actor is spawned at the root.
+
+```ts
+const counter = await openDurableLog(counterSpec, log, { name: 'counter' });
+await counter.add({ n: 2, by: 'me' });
+await counter.vacuum();
+```
+
 ## What this is not
 
 - It is not a database. The log is whatever channel you give it — a journal file, a socket, `log.ts` for tests.

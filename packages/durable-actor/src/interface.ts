@@ -71,8 +71,17 @@ export interface DetachProcess {
   type: 'DETACH';
 }
 
-/** Everything a process is told: a request to filter, or a claim on its life. */
+/** Everything a durable process is told: a request to filter, or a claim on its life. */
 export type RecordInMessage<Q> = AddRecord<Q> | AttachProcess | DetachProcess;
+
+/** Ask the authority to rewrite its log as the records that rebuild its state from nothing. */
+export interface VacuumRecord {
+  type: 'VACUUM';
+  requestId: string;
+}
+
+/** Everything an authority is told: what any durable process is told, and the vacuum. */
+export type AuthoritativeInMessage<Q> = RecordInMessage<Q> | VacuumRecord;
 
 // ── what a follower is fed ──────────────────────────────────────────────────
 
@@ -97,13 +106,19 @@ export interface RecordRejected<E = string> {
   reason: E;
 }
 
+/** The vacuum is done: the log holds the records that rebuild the state, and the fold holds it. */
+export interface Vacuumed {
+  type: 'VACUUMED';
+  requestId: string;
+}
+
 /**
  * Everything a process says: whether it took the request, and nothing about the work — that is the state.
  *
- * There is no third word.  A process that cannot go on (its log ended, a record would not fold) dies with the
- * reason instead of answering, because a caller waiting on a dead process hears that it ended.
+ * A process that cannot go on (its log ended, a record would not fold) dies with the reason instead of answering,
+ * because a caller waiting on a dead process hears that it ended.
  */
-export type RecordOutMessage<E = string> = RecordAccepted | RecordRejected<E>;
+export type RecordOutMessage<E = string> = RecordAccepted | RecordRejected<E> | Vacuumed;
 
 /**
  * What a caller needs of a durable actor, whoever it is.

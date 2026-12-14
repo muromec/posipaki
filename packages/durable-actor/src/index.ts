@@ -12,6 +12,7 @@
 export {
   type AddRecord,
   type AttachProcess,
+  type AuthoritativeInMessage,
   type DetachProcess,
   type FilterResult,
   type RecordAccepted,
@@ -21,6 +22,8 @@ export {
   type RecordPublic,
   type RecordRejected,
   type RecordSpec,
+  type VacuumRecord,
+  type Vacuumed,
 } from './interface';
 
 export {
@@ -35,6 +38,10 @@ export {
 } from './upstream';
 
 export { makeDurableActor, reasonOf, type AuthoritativeArgs, type AuthoritativeProc, written } from './record';
+
+export { vacuum, vacuumProcess } from './vacuum';
+
+export { openDurableLog, type DurableLog, type DurableLogOptions } from './durable-log';
 
 export {
   makeDurableProxyActor,

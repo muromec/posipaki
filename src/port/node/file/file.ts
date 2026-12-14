@@ -7,7 +7,7 @@
 // A write by anybody in this process wakes every channel on the path, this one included; that is how a sent
 // frame comes back to the same reader, and how two channels on one journal see one sequence.
 
-import { rename, stat, writeFile } from 'node:fs/promises';
+import { appendFile, open, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 import { ChannelClosed, type Channel } from '../../channel.js';
@@ -54,7 +54,13 @@ export function fileChannel(path: string): Channel<Uint8Array, string> {
   let writing: Promise<void> = Promise.resolve();
   /** The last rotation asked for: a send issued after it waits for it, so the write lands in the new file. */
   let rotating: Promise<void> = Promise.resolve();
-
+  /** A rewrite being staged: bytes go to its temp path until a commit renames it over the file. */
+  interface Staged {
+    path: string;
+    writes: Promise<void>;
+    error: unknown;
+  }
+  let staging: Staged | null = null;
   /**
    * Rotate: rename the file to `to` (default `<path>.old`), start an empty file at the path, and read the next write
    * from its start.  Reads in flight finish first and writes already asked for are already in the file; a write asked
@@ -85,10 +91,92 @@ export function fileChannel(path: string): Channel<Uint8Array, string> {
     rotating = settled;
   };
 
+  /**
+   * Begin a staged rewrite: bytes sent from now on go to a temp file, and the file at the path is untouched until
+   * `commitRewrite` replaces it in one rename.  A crash before the commit leaves the old log intact; the leftover
+   * temp file is truncated by the next rewrite.
+   */
+  const beginRewrite = (): void => {
+    if (staging !== null) {
+      for (const failer of failers) failer(new Error('a rewrite is already being staged'));
+      return;
+    }
+    const temp = `${path}.rewrite`;
+    const created = writeFile(temp, '');
+    const stage: Staged = { path: temp, writes: Promise.resolve(), error: undefined };
+    stage.writes = created.then(
+      () => undefined,
+      (error: unknown) => {
+        stage.error = error;
+      },
+    );
+    staging = stage;
+  };
+
+  /**
+   * Commit a staged rewrite: flush the temp file, wait for reads and earlier writes, rename it over the path, and
+   * read the replaced log from its start.  A failure is reported on `onError`; the old log is still at the path.
+   */
+  const commitRewrite = (): void => {
+    const stage = staging;
+    if (stage === null) return;
+    staging = null;
+    // Writes already asked for go to the file being replaced, and a read in flight may still be relaying it.
+    const before = Promise.all([writing, rotating]).then(() => undefined);
+    const task = Promise.all([before, stage.writes]).then(async () => {
+      if (stage.error !== undefined) throw stage.error;
+      if (ended !== null) return;
+      const file = await open(stage.path, 'r+');
+      try {
+        await file.sync();
+      } finally {
+        await file.close();
+      }
+      await reading;
+      await rename(stage.path, path);
+      cursor = 0;
+      try {
+        const dir = await open(dirname(path), 'r');
+        try {
+          await dir.sync();
+        } finally {
+          await dir.close();
+        }
+      } catch {
+        // Some filesystems refuse a directory sync; the rename itself is still atomic.
+      }
+      await restart();
+    });
+    const settled = task.then(
+      () => undefined,
+      (error: unknown) => {
+        for (const failer of failers) failer(error);
+      },
+    );
+    rotating = settled;
+  };
+
   return {
     async send(bytes: Uint8Array): Promise<void> {
       if (ended !== null) throw new ChannelClosed(ended);
-      // Queued behind a rotation: a write asked for while the file is being renamed must land in the new one.
+      const stage = staging;
+      if (stage !== null) {
+        // Staged: the bytes go to the temp file and the log at the path is left as it was.
+        const sent = stage.writes.then(async () => {
+          if (stage.error !== undefined) throw stage.error;
+          if (ended !== null) throw new ChannelClosed(ended);
+          await appendFile(stage.path, bytes);
+        });
+        stage.writes = sent.then(
+          () => undefined,
+          (error: unknown) => {
+            stage.error = error;
+          },
+        );
+        await sent;
+        return;
+      }
+      // Queued behind a rotation or a commit: a write asked for while the file is being swapped lands in the new one.
       const sent = rotating.then(() => {
         if (ended !== null) throw new ChannelClosed(ended);
         return write.send(bytes);
@@ -133,10 +221,18 @@ export function fileChannel(path: string): Channel<Uint8Array, string> {
       return size > cursor;
     },
     /**
-     * Rotate the file: `{ op: 'rotate', to?: string }` — rename it to `to` (default `<path>.old`) and start an empty
-     * one at the path.  `to` is taken relative to the file's directory.
+     * Commands of the medium:
+     *
+     * `{ op: 'rewrite' }` begins staging a replacement log in a temp file; sends go there until `{ op: 'commit' }`
+     * flushes it and renames it over the path in one step, then reads the new log from its start.  A crash before
+     * the commit leaves the old log intact.
+     *
+     * `{ op: 'rotate', to?: string }` renames the file to `to` (default `<path>.old`) and starts an empty one at the
+     * path.  `to` is taken relative to the file's directory.
      */
     control(command) {
+      if (command.op === 'rewrite') return beginRewrite();
+      if (command.op === 'commit') return commitRewrite();
       if (command.op !== 'rotate') return;
       const to = typeof command.to === 'string' && command.to !== '' ? resolve(dirname(path), command.to) : `${path}.old`;
       rotate(to);

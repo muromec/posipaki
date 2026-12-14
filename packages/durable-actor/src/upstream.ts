@@ -53,7 +53,7 @@ export function requesting<Q, E>(to: Sendable<Q, E>): Request<Q, E> {
         if (message.requestId !== requestId) return;
         stop();
         if (message.type === 'RECORD_ACCEPTED') return resolve();
-        reject(new Refused(message.reason));
+        if (message.type === 'RECORD_REJECTED') return reject(new Refused(message.reason));
       });
       to.send({ type: 'ADD_RECORD', requestId, request });
     });

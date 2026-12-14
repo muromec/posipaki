@@ -148,3 +148,44 @@ describe('a file, rotated', () => {
     await channel.close();
   });
 });
+
+describe('a file, rewritten in place', () => {
+  it('stages bytes in a temp file and swaps them in only at commit', async () => {
+    const { path, channel } = await file('old one\nold two\n');
+    const seen: string[] = [];
+    channel.onFrame((bytes) => seen.push(decoder.decode(bytes)));
+    await until(() => seen.length === 1, 'what the file held before the rewrite');
+
+    channel.control({ op: 'rewrite' });
+    await channel.send(new TextEncoder().encode('new\n'));
+    // Before the commit the log at the path is still the old one, and nothing new was handed to its reader.
+    expect(readFileSync(path, 'utf8')).toBe('old one\nold two\n');
+    expect(seen.join('')).toBe('old one\nold two\n');
+    expect(existsSync(`${path}.rewrite`)).toBe(true);
+
+    channel.control({ op: 'commit' });
+    await until(() => readFileSync(path, 'utf8') === 'new\n', 'the commit');
+    await until(() => seen.length === 2, 'the replaced log handed over');
+    expect(seen[1]).toBe('new\n');
+    expect(existsSync(`${path}.rewrite`)).toBe(false);
+
+    await channel.send(new TextEncoder().encode('more\n'));
+    await until(() => seen.length === 3, 'the write after the commit');
+    expect(readFileSync(path, 'utf8')).toBe('new\nmore\n');
+  });
+
+  it('leaves the old file at the path when a rewrite is abandoned before commit', async () => {
+    const { path, channel } = await file('old\n');
+    channel.control({ op: 'rewrite' });
+    await channel.send(new TextEncoder().encode('partial\n'));
+    await channel.close();
+    expect(readFileSync(path, 'utf8')).toBe('old\n');
+    // The next rewrite truncates the leftover temp file and commits from scratch.
+    const again = fileChannel(path);
+    opened.push(() => again.close());
+    again.control({ op: 'rewrite' });
+    await again.send(new TextEncoder().encode('compact\n'));
+    again.control({ op: 'commit' });
+    await until(() => readFileSync(path, 'utf8') === 'compact\n', 'the second rewrite');
+  });
+});
