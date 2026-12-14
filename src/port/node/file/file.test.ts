@@ -13,6 +13,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { rotatedFileChannel } from './rotate.js';
 import { fileChannel } from './file.js';
 
 const opened: Array<() => Promise<void> | void> = [];
@@ -30,6 +31,19 @@ async function file(held = ''): Promise<{ path: string; channel: ReturnType<type
   const path = join(dir, 'j.txt');
   await writeFile(path, held);
   const channel = fileChannel(path);
+  opened.push(async () => {
+    await channel.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  return { path, channel };
+}
+
+/** The same, through the channel that can rotate the file. */
+async function rotated(held = ''): Promise<{ path: string; channel: ReturnType<typeof rotatedFileChannel> }> {
+  const dir = await mkdtemp(join(tmpdir(), 'file-'));
+  const path = join(dir, 'j.txt');
+  await writeFile(path, held);
+  const channel = rotatedFileChannel(path);
   opened.push(async () => {
     await channel.close();
     await rm(dir, { recursive: true, force: true });
@@ -110,7 +124,7 @@ describe("a file, asked whether it has more", () => {
 
 describe('a file, rotated', () => {
   it('keeps what was there in .old, starts empty, and reads the next write from the new file', async () => {
-    const { path, channel } = await file('old\n');
+    const { path, channel } = await rotated('old\n');
     const seen: string[] = [];
     channel.onFrame((bytes) => seen.push(decoder.decode(bytes)));
     await until(() => seen.length === 1, 'what the file held before the rotation');
@@ -129,7 +143,7 @@ describe('a file, rotated', () => {
   });
 
   it('takes a name for the rotated file, beside the one being rotated', async () => {
-    const { path, channel } = await file('first');
+    const { path, channel } = await rotated('first');
     const seen: string[] = [];
     channel.onFrame((bytes) => seen.push(decoder.decode(bytes)));
     await until(() => seen.length === 1, 'the first frame');
@@ -142,7 +156,7 @@ describe('a file, rotated', () => {
   });
 
   it('lands a write asked for right after the rotation in the new file, not the renamed one', async () => {
-    const { path, channel } = await file('old');
+    const { path, channel } = await rotated('old');
     channel.control({ op: 'rotate' });
     await channel.send(new TextEncoder().encode('new'));
 
@@ -196,7 +210,7 @@ describe('a file, rewritten in place', () => {
 
 describe('a file, rotated and archived', () => {
   it('keeps the old file as the archive, and gzips it when asked', async () => {
-    const { path, channel } = await file('old log\n');
+    const { path, channel } = await rotated('old log\n');
     channel.control({ op: 'rotate', to: 'archive.jsonl', gzip: true });
     const archive = join(dirname(path), 'archive.jsonl');
     const gz = `${archive}.gz`;
@@ -208,7 +222,7 @@ describe('a file, rotated and archived', () => {
   });
 
   it('keeps the old file as a plain archive when gzip is not asked for', async () => {
-    const { path, channel } = await file('old log\n');
+    const { path, channel } = await rotated('old log\n');
     channel.control({ op: 'rotate', to: 'archive.jsonl' });
     const archive = join(dirname(path), 'archive.jsonl');
     await until(() => existsSync(archive), 'the archive');
@@ -264,7 +278,7 @@ describe('a rotation a crash left in flight', () => {
     const record = await planned(path, archive, 'a');
     // A partial archive temp from the interrupted write.
     await writeFile(record.archiveTemp, 'part');
-    const channel = fileChannel(path);
+    const channel = rotatedFileChannel(path);
     opened.push(async () => {
       await channel.close();
       await rm(dir, { recursive: true, force: true });
@@ -281,7 +295,7 @@ describe('a rotation a crash left in flight', () => {
     const { dir, path, archive } = await workspace();
     await planned(path, archive, 'b');
     await writeFile(archive, 'old log\n');
-    const channel = fileChannel(path);
+    const channel = rotatedFileChannel(path);
     opened.push(async () => {
       await channel.close();
       await rm(dir, { recursive: true, force: true });
@@ -302,7 +316,7 @@ describe('a rotation a crash left in flight', () => {
     await rename(moved, path);
     expect(statSync(path).ino).not.toBe(record.oldIno);
 
-    const channel = fileChannel(path);
+    const channel = rotatedFileChannel(path);
     opened.push(async () => {
       await channel.close();
       await rm(dir, { recursive: true, force: true });
