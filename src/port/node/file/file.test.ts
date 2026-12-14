@@ -6,8 +6,9 @@
 // subscription, a write comes back to the same reader, and a read takes only what it has not taken before.
 
 import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -103,5 +104,47 @@ describe("a file, asked whether it has more", () => {
     // Written around the channel, which is what another process does: the length is still the truth.
     await appendFile(path, "second");
     expect(await channel.hasFrames()).toBe(true);
+  });
+});
+
+describe('a file, rotated', () => {
+  it('renames what was there, starts empty, and reads the next write from the new file', async () => {
+    const { path, channel } = await file('old\n');
+    const seen: string[] = [];
+    channel.onFrame((bytes) => seen.push(decoder.decode(bytes)));
+    await until(() => seen.length === 1, 'what the file held before the rotation');
+
+    channel.control({ op: 'rotate' });
+    await until(() => existsSync(`${path}.old`), 'the rotated file');
+    expect(readFileSync(`${path}.old`, 'utf8')).toBe('old\n');
+    expect(readFileSync(path, 'utf8')).toBe('');
+
+    await channel.send(new TextEncoder().encode('new\n'));
+    await until(() => seen.length === 2, 'the write after the rotation');
+    expect(seen.join('')).toBe('old\nnew\n');
+  });
+
+  it('takes a name for the rotated file, beside the one being rotated', async () => {
+    const { path, channel } = await file('first');
+    const seen: string[] = [];
+    channel.onFrame((bytes) => seen.push(decoder.decode(bytes)));
+    await until(() => seen.length === 1, 'the first frame');
+
+    channel.control({ op: 'rotate', to: 'taken.log' });
+    const beside = join(dirname(path), 'taken.log');
+    await until(() => existsSync(beside), 'the rotated file');
+    expect(readFileSync(beside, 'utf8')).toBe('first');
+    expect(existsSync(path)).toBe(true);
+  });
+
+  it('lands a write asked for right after the rotation in the new file, not the renamed one', async () => {
+    const { path, channel } = await file('old');
+    channel.control({ op: 'rotate' });
+    await channel.send(new TextEncoder().encode('new'));
+
+    await until(() => existsSync(`${path}.old`), 'the rotated file');
+    expect(readFileSync(`${path}.old`, 'utf8')).toBe('old');
+    expect(readFileSync(path, 'utf8')).toBe('new');
+    await channel.close();
   });
 });

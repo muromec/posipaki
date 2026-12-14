@@ -7,7 +7,8 @@
 // A write by anybody in this process wakes every channel on the path, this one included; that is how a sent
 // frame comes back to the same reader, and how two channels on one journal see one sequence.
 
-import { stat } from 'node:fs/promises';
+import { rename, stat, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 
 import { ChannelClosed, type Channel } from '../../channel.js';
 
@@ -49,12 +50,55 @@ export function fileChannel(path: string): Channel<Uint8Array, string> {
   };
   const restart = (): Promise<void> => (reading = reading.then(again, again));
   const leave = wakeOn(path, restart);
+  /** Writes already asked for: a rotation waits for them before it renames the file away. */
+  let writing: Promise<void> = Promise.resolve();
+  /** The last rotation asked for: a send issued after it waits for it, so the write lands in the new file. */
+  let rotating: Promise<void> = Promise.resolve();
+
+  /**
+   * Rotate: rename the file to `to` (default `<path>.old`), start an empty file at the path, and read the next write
+   * from its start.  Reads in flight finish first and writes already asked for are already in the file; a write asked
+   * for afterwards waits for this one.  Bytes not yet read go with the renamed file.
+   */
+  const rotate = (to: string): void => {
+    // What is already being written, captured now: a send asked for after this rotation is queued behind it, and
+    // awaiting the live variable would wait on a promise that waits on this task.
+    const pending = writing;
+    const task = reading.then(async () => {
+      if (ended !== null) return;
+      await pending;
+      try {
+        await rename(path, to);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      await writeFile(path, '');
+      cursor = 0;
+    });
+    const settled = task.then(
+      () => undefined,
+      (error: unknown) => {
+        for (const failer of failers) failer(error);
+      },
+    );
+    reading = settled;
+    rotating = settled;
+  };
 
   return {
     async send(bytes: Uint8Array): Promise<void> {
       if (ended !== null) throw new ChannelClosed(ended);
+      // Queued behind a rotation: a write asked for while the file is being renamed must land in the new one.
+      const sent = rotating.then(() => {
+        if (ended !== null) throw new ChannelClosed(ended);
+        return write.send(bytes);
+      });
+      writing = sent.then(
+        () => undefined,
+        () => undefined,
+      );
       // The append wakes this channel too, so what was written is read back the way any other frame is.
-      await write.send(bytes);
+      await sent;
     },
     onFrame(handler) {
       readers.add(handler);
@@ -88,6 +132,14 @@ export function fileChannel(path: string): Channel<Uint8Array, string> {
       const size = await stat(path).then((found) => found.size, () => 0);
       return size > cursor;
     },
-    control: () => {},
+    /**
+     * Rotate the file: `{ op: 'rotate', to?: string }` — rename it to `to` (default `<path>.old`) and start an empty
+     * one at the path.  `to` is taken relative to the file's directory.
+     */
+    control(command) {
+      if (command.op !== 'rotate') return;
+      const to = typeof command.to === 'string' && command.to !== '' ? resolve(dirname(path), command.to) : `${path}.old`;
+      rotate(to);
+    },
   };
 }
