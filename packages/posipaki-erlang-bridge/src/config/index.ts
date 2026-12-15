@@ -10,6 +10,7 @@ import { homedir, hostname } from "node:os";
 import { activePosipaki } from "posipaki";
 
 import { startNode, type ErlangNode } from "../node/node.js";
+import type { ErlangTlsOptions } from "../connection/tls.js";
 
 /** What a runtime says about its node.  A value left as `"auto"` is worked out when a node is started. */
 export interface ErlangConfig {
@@ -28,12 +29,15 @@ export interface ErlangConfig {
   readonly rpc?: boolean;
   /** How long a handshake may take on a connection this node opens.  Default 10 s. */
   readonly connectMs?: number;
+  /** TLS settings for the distribution wire.  Omitted: the plaintext protocol, unless `POSIPAKI_TLS_*` states one. */
+  readonly tls?: ErlangTlsOptions;
 }
 
 /** What starting a node takes: nothing left to work out. */
 export interface ErlangLaunch {
   readonly name: string;
   readonly cookie: string;
+  readonly tls?: ErlangTlsOptions;
 }
 
 /** The Erlang side of a runtime: the config it stated, and the node once something asked for one. */
@@ -139,10 +143,79 @@ export function settledName(config: ErlangConfig = {}): string {
 export function settledCookie(config: ErlangConfig = {}): string {
   return cookieFrom(config.cookie);
 }
+/** Environment variables that state TLS for a run without putting paths in code. */
+export const TLS_ENV = {
+  certfile: "POSIPAKI_TLS_CERTFILE",
+  keyfile: "POSIPAKI_TLS_KEYFILE",
+  cacertfile: "POSIPAKI_TLS_CACERTFILE",
+  verify: "POSIPAKI_TLS_VERIFY",
+  allowedSubjects: "POSIPAKI_TLS_ALLOWED_SUBJECTS",
+  allowedIssuers: "POSIPAKI_TLS_ALLOWED_ISSUERS",
+} as const;
+
+function namesFromEnv(value: string | undefined): string[] | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  const names = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
+  return names.length === 0 ? undefined : names;
+}
+
+/**
+ * TLS settings from the environment, or undefined when neither certificate file is named.
+ *
+ * The three files must be named together.  `POSIPAKI_TLS_VERIFY` is `verify_peer` by default; the allowlists are
+ * comma-separated names, each matched against the peer certificate's distinguished name or one of its values.
+ */
+export function tlsFromEnv(env: Record<string, string | undefined> = process.env): ErlangTlsOptions | undefined {
+  const certfile = env[TLS_ENV.certfile];
+  const keyfile = env[TLS_ENV.keyfile];
+  const cacertfile = env[TLS_ENV.cacertfile];
+  const present = [certfile, keyfile, cacertfile].filter((value) => value !== undefined && value !== "").length;
+  if (present === 0) return undefined;
+  if (
+    present !== 3 ||
+    certfile === undefined ||
+    certfile === "" ||
+    keyfile === undefined ||
+    keyfile === "" ||
+    cacertfile === undefined ||
+    cacertfile === ""
+  ) {
+    const missing = [
+      [TLS_ENV.certfile, certfile],
+      [TLS_ENV.keyfile, keyfile],
+      [TLS_ENV.cacertfile, cacertfile],
+    ]
+      .filter(([, value]) => value === undefined || value === "")
+      .map(([name]) => name);
+    throw new Error(`tls: ${missing.join(", ")} must be set when TLS is configured through the environment`);
+  }
+
+  const verifyValue = env[TLS_ENV.verify] ?? "";
+  let verify: "verify_peer" | "verify_none";
+  if (verifyValue === "" || verifyValue === "verify_peer") verify = "verify_peer";
+  else if (verifyValue === "verify_none") verify = "verify_none";
+  else throw new Error(`tls: ${TLS_ENV.verify} must be verify_peer or verify_none, not ${verifyValue}`);
+
+  const allowedSubjects = namesFromEnv(env[TLS_ENV.allowedSubjects]);
+  const allowedIssuers = namesFromEnv(env[TLS_ENV.allowedIssuers]);
+  return {
+    certfile,
+    keyfile,
+    cacertfile,
+    verify,
+    ...(allowedSubjects === undefined ? {} : { allowedSubjects }),
+    ...(allowedIssuers === undefined ? {} : { allowedIssuers }),
+  };
+}
+
 
 /** Everything a node needs, from what a run stated. */
 export function materialize(config: ErlangConfig = {}): ErlangLaunch {
-  return { name: settledName(config), cookie: settledCookie(config) };
+  const tls = config.tls ?? tlsFromEnv();
+  return { name: settledName(config), cookie: settledCookie(config), ...(tls === undefined ? {} : { tls }) };
 }
 
 /** The active instance's Erlang settings, made when first read. */
@@ -195,6 +268,7 @@ async function start(config: ErlangConfig = {}): Promise<ErlangNode> {
     ...(config.port === undefined ? {} : { port: config.port }),
     ...(config.register === undefined ? {} : { register: config.register }),
     ...(config.connectMs === undefined ? {} : { connectMs: config.connectMs }),
+    ...(launch.tls === undefined ? {} : { tls: launch.tls }),
   });
 }
 

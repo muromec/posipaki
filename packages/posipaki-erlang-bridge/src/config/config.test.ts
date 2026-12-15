@@ -12,6 +12,8 @@ import { activePosipaki, createPosipaki, setActivePosipaki } from "posipaki";
 
 import {
   NAME_VAR,
+  TLS_ENV,
+  tlsFromEnv,
   cookie,
   cookieFrom,
   domainOf,
@@ -123,5 +125,43 @@ describe("the instance's erlang settings", () => {
       name: "router@here",
       cookie: "shared",
     });
+  });
+});
+
+describe("tlsFromEnv", () => {
+  it("is undefined when none of the three files is named", () => {
+    expect(tlsFromEnv({})).toBe(undefined);
+  });
+
+  it("reads the files, the verify mode and the comma-separated allowlists", () => {
+    expect(
+      tlsFromEnv({
+        [TLS_ENV.certfile]: "/certs/node.crt",
+        [TLS_ENV.keyfile]: "/certs/node.key",
+        [TLS_ENV.cacertfile]: "/certs/ca.crt",
+        [TLS_ENV.verify]: "verify_peer",
+        [TLS_ENV.allowedSubjects]: "signer, worker",
+        [TLS_ENV.allowedIssuers]: "prsquare-auth",
+      }),
+    ).toEqual({
+      certfile: "/certs/node.crt",
+      keyfile: "/certs/node.key",
+      cacertfile: "/certs/ca.crt",
+      verify: "verify_peer",
+      allowedSubjects: ["signer", "worker"],
+      allowedIssuers: ["prsquare-auth"],
+    });
+  });
+
+  it("requires the three files together and refuses an unknown verify mode", () => {
+    expect(() => tlsFromEnv({ [TLS_ENV.certfile]: "/certs/node.crt" })).toThrow(/TLS_KEYFILE/);
+    expect(() =>
+      tlsFromEnv({
+        [TLS_ENV.certfile]: "/certs/node.crt",
+        [TLS_ENV.keyfile]: "/certs/node.key",
+        [TLS_ENV.cacertfile]: "/certs/ca.crt",
+        [TLS_ENV.verify]: "maybe",
+      }),
+    ).toThrow(/verify_peer or verify_none/);
   });
 });

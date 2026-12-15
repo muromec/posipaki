@@ -1,7 +1,7 @@
 # What this can do
 
-Every line below was run against a live Erlang node (OTP 27) from another host. The gaps are at the end, in their own
-two kinds.
+Every line below was run against a live Erlang node (OTP 27; the TLS path against OTP 29). The gaps are at the end, in
+their own two kinds.
 
 ## Talking to an Erlang node
 
@@ -30,6 +30,8 @@ two kinds.
   lists, maps, pids and references.
 - Frame packets by the length they announce, and answer ticks.
 - Prove the cookie from either side: open a connection, or accept one.
+- Run the wire over TLS (Erlang's `inet_tls`): both sides present a certificate, verify the peer's chain, and check
+  subject and issuer allowlists; the cookie handshake still runs inside.
 - Read and write the control messages a distribution message carries: send, registered send, exit, link, unlink, the
   three a monitor is made of, and a start with its answer.
 - Be a mapper for one host: take a registration, answer a lookup, and stop finding a name whose registration ended.
@@ -44,7 +46,8 @@ two kinds.
 
 - No atom cache and no fragments in the distribution header.
 - No bignums, funs, ports, or bitstrings other than binaries.
-- No encryption. The cookie authenticates the node; the traffic is plain.
+- TLS is optional; without it the traffic is plain and the cookie is the only authentication. With TLS there is no
+  certificate revocation check (CRL or OCSP).
 - A spawn reply carrying a pid is not read by OTP 27's own `erlang:spawn_request/4`. The `{reply, error_only}` and
   monitor path that `rpc:call` uses does work.
 - A process started at this node has no group leader. The pid a request names is kept and never written to.

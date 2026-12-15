@@ -58,12 +58,13 @@ function cut(
  * Bytes as frames, and frames as bytes.
  *
  * One chunk may carry no frame, part of one, or several; the buffer is where the parts wait. A frame that is
- * longer than the width can announce is refused where it is sent, because the wire has no way to say it.
+ * longer than the width can announce is refused where it is sent, because the wire has no way to say it. The
+ * initial width is two bytes on the plaintext wire and four over TLS, where erl sets `{packet, 4}` from the start.
  */
-export function wrapEpmdFrame<C = string>(inner: Channel<Uint8Array, C>): Framed<C> {
+export function wrapEpmdFrame<C = string>(inner: Channel<Uint8Array, C>, initial: Prefix = 2): Framed<C> {
   const readers = new Set<(frame: EpmdFrame) => void>();
   let buffered: Uint8Array = EMPTY;
-  let width: Prefix = 2;
+  let width: Prefix = initial;
   let ended = false;
 
   const deliver = (frame: EpmdFrame): void => {
@@ -136,6 +137,7 @@ export function wrapEpmdFrame<C = string>(inner: Channel<Uint8Array, C>): Framed
       return width;
     },
     use(next: Prefix): void {
+      if (next === width) return;
       if (buffered.length > 0) {
         throw new Error(
           `the length field cannot change from ${width} to ${next}: ${buffered.length} octets of a frame are still buffered`,

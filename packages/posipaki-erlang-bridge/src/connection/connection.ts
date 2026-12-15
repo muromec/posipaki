@@ -6,6 +6,9 @@
 //
 // `open` is the same connection to a port already known. It is separate because epmd's answer is the one part a test
 // cannot stand in for: everything above it can be flown against a socket a test is listening on.
+//
+// With `tls`, the socket is TLS from the start and the frames are four-byte length fields from the first packet, the
+// way Erlang's `inet_tls` wire frames them.
 
 import type { Channel } from "posipaki/port";
 import { socketChannel } from "posipaki/port/node";
@@ -14,12 +17,9 @@ import { epmdPort } from "../epmd/epmd.ts";
 import { wrapEpmdFrame } from "./frame.ts";
 import { DEFAULT_TIMEOUT_MS, initiate, MANDATORY_FLAGS, type Peer } from "./handshake.ts";
 import { withMeaning, type WireMessage } from "./messages.ts";
+import { loadTls, tlsChannel, type ErlangTlsOptions } from "./tls.ts";
 
 const EPMD_PORT = 4369;
-
-
-
-
 
 export interface ConnectionOptions {
   readonly host: string;
@@ -33,6 +33,8 @@ export interface ConnectionOptions {
   /** This node's incarnation. The caller keeps it: every pid it writes afterwards has to carry the same value. */
   readonly creation: number;
   readonly timeoutMs?: number;
+  /** TLS settings for the node port.  Omitted: the plaintext distribution protocol. */
+  readonly tls?: ErlangTlsOptions;
 }
 
 /** A connection, once the cookie is proved both ways. */
@@ -54,7 +56,12 @@ export async function connect(options: ConnectionOptions): Promise<Connection> {
 
 /** A connection to a node listening on `port`, which is what a caller that already knows where it is wants. */
 export async function open(port: number, options: ConnectionOptions): Promise<Connection> {
-  const frames = wrapEpmdFrame(await socketChannel({ host: options.host, port }));
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const wire =
+    options.tls === undefined
+      ? await socketChannel({ host: options.host, port })
+      : await tlsChannel(loadTls(options.tls), options.host, port, timeoutMs);
+  const frames = wrapEpmdFrame(wire, options.tls === undefined ? 2 : 4);
   const messages = withMeaning(frames);
   const peer = await initiate(
     { frames, messages },
@@ -63,7 +70,7 @@ export async function open(port: number, options: ConnectionOptions): Promise<Co
       cookie: options.cookie,
       flags: options.flags ?? MANDATORY_FLAGS,
       creation: options.creation,
-      timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs,
     },
   );
   return { messages, peer };

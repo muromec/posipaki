@@ -32,6 +32,29 @@ The node speaks the protocol's words: pids, names, terms. The application speaks
 | `pidOf(process: AnyProcess)` | the pid, and the table a `{2}` resolves against: an address this node answers at |
 | `registerProcess(name, process)` | the table a `{6}` resolves against |
 
+## TLS on the wire
+
+`tls` on `NodeOptions`, `ConnectionOptions` and `ListenOptions` uses Erlang's `inet_tls` protocol: TLS on the node's
+epmd port, then the distribution handshake inside it, with four-byte length fields from the first packet rather than
+the plaintext wire's two until the ack. epmd itself is plaintext.
+
+| option | what it is |
+| --- | --- |
+| `certfile`, `keyfile` | this node's certificate and key |
+| `cacertfile` | the CA certificates the peer is verified against |
+| `verify` | `verify_peer` (default) or `verify_none` |
+| `allowedSubjects`, `allowedIssuers` | optional allowlists; each entry matches the certificate's full distinguished name or one of its values |
+
+The check runs after the TLS handshake and before the cookie handshake: with `verify_peer`, a peer without a trusted
+certificate is refused. The cookie is still proved inside TLS.
+
+`startNode({ ..., tls })`, `open(..., { tls })` and `listen({ ..., tls })` take the options directly. In the config
+layer, `ErlangConfig.tls` states them; when it is absent, `tlsFromEnv()` reads `POSIPAKI_TLS_CERTFILE`,
+`POSIPAKI_TLS_KEYFILE`, `POSIPAKI_TLS_CACERTFILE`, `POSIPAKI_TLS_VERIFY`, `POSIPAKI_TLS_ALLOWED_SUBJECTS` and
+`POSIPAKI_TLS_ALLOWED_ISSUERS` (`TLS_ENV` holds the names). On the Erlang side the same files go in
+`-proto_dist inet_tls -ssl_dist_optfile <file>`, with `{server, [...]}` and `{client, [...]}` entries carrying
+`certfile`, `keyfile`, `cacertfile` and `verify_peer`.
+
 ## What each verb needs locally
 
 The protocol decides this, not taste:

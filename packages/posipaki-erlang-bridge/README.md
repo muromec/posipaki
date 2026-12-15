@@ -14,6 +14,7 @@ is written in this package.
 - Run a node of this side: a listener, a mapper when none answers, and a name other nodes can look up.
 - Let another node start a process at this one: an exported definition, started by `{Module, Function, Args}`.
 - Answer `rpc:call` from a stock node — `erlang:node/0`, `whereis/1`, `processes/0`, and whatever else the table holds.
+- Run the distribution wire over TLS (`inet_tls`), with a certificate on each side and subject/issuer allowlists.
 
 ## A term to another node, and the answer back
 
@@ -36,6 +37,32 @@ node.registerProcess("posipaki", answerer);    // an ordinary posipaki actor
 
 The process is handed each term as a value, and answers with an ordinary send: an answer names the address it goes to, so
 a served process is never given a channel to write on.
+
+## TLS on the wire
+
+Erlang's `inet_tls` distribution protocol is supported on both roles: TLS on the node's epmd port, then the
+distribution handshake inside it, with four-byte length fields from the first packet instead of the plaintext
+wire's two until the ack. The cookie handshake still runs inside TLS.
+
+```ts
+const node = await startNode({
+  name: "pdfworker@pdfworker",
+  cookie,
+  tls: {
+    certfile: "/run/certs/worker.crt",
+    keyfile: "/run/certs/worker.key",
+    cacertfile: "/run/certs/ca.crt",
+    verify: "verify_peer",
+    allowedSubjects: ["signer"],
+    allowedIssuers: ["prsquare-auth"],
+  },
+});
+```
+
+The three file names are Erlang's own. `verify` defaults to `verify_peer`; `allowedSubjects` and `allowedIssuers`
+accept a full distinguished name or one of its values (`CN=signer`, or `signer`). The peer certificate is checked
+after the TLS handshake and before the distribution handshake starts. On the Erlang side use
+`-proto_dist inet_tls -ssl_dist_optfile <file>` with `certfile`, `keyfile`, `cacertfile` and `verify_peer`.
 
 ## What a handler is handed
 

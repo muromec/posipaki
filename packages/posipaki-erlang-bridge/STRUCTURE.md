@@ -10,8 +10,8 @@
 
 ## `connection/` — what one connection is made of, and the two roles that own one
 
-- `frame.ts` — bytes as packets: the length a packet announces, two bytes until the handshake ends and four after. An
-  empty packet is a tick, answered and not handed up.
+- `frame.ts` — bytes as packets: the length a packet announces, two bytes until the handshake ends and four after (four
+  from the first packet over TLS). An empty packet is a tick, answered and not handed up.
 - `control.ts` — what a distribution message's control tuple says: `{2, '', To}`, `{6, From, '', ToName}`,
   `{3, From, To, Reason}`, the monitors (`{19}`, `{20}`, `{21}`), links, and a start.
 - `messages.ts` — what a frame says: a status, a node's name, a challenge, a reply, an ack, or a message.
@@ -19,6 +19,8 @@
   four.
 - `connection.ts` — the role that opens: `connect` finds the port with epmd, `open` takes one already known.
 - `listen.ts` — the role that accepts, and hands each accepted connection on once its cookie is proved.
+- `tls.ts` — the certificate files, the peer check (chain, subject and issuer allowlists), and a TLS connection as a byte
+  channel.
 
 ## `epmd/` — the port mapper
 
@@ -39,6 +41,7 @@
 - `index.ts` — `ErlangConfig` (where `"auto"` is a value), `ErlangLaunch` (where nothing is left to work out) and the
   ladders between them: name, then `POSIPAKI_NODE_NAME`, then the kernel hostname plus the resolver's domain; cookie,
   then `~/.erlang.cookie`, made when it is missing. `instance.erlang` holds the config, and the node once one runs.
+  TLS files, verify mode and allowlists come from `ErlangConfig.tls` or the `POSIPAKI_TLS_*` variables via `tlsFromEnv()`.
 
 ## `process/` — a process on another node, as a value and as an actor
 

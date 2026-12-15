@@ -25,6 +25,7 @@ import {
   type Watch,
 } from "./refs.ts";
 import { open, type Connection } from "../connection/connection.ts";
+import type { ErlangTlsOptions } from "../connection/tls.ts";
 import type { Control } from "../connection/control.ts";
 import {
   epmdPort,
@@ -136,6 +137,8 @@ export interface NodeOptions {
   readonly host?: string;
   /** How long a handshake may take on a connection this node opens. Default 10 s. */
   readonly connectMs?: number;
+  /** TLS settings for the distribution wire.  Omitted: the plaintext distribution protocol. */
+  readonly tls?: ErlangTlsOptions;
 }
 
 /** How an RPC to another node is answered, and how long it may take. */
@@ -224,6 +227,7 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
   const flags = launch.flags;
   const connectMs = launch.connectMs;
   const register = launch.register ?? true;
+  const tls = launch.tls;
 
   const byName = new Map<string, AnyProcess>();
   const byId = new Map<symbol, AnyProcess>();
@@ -582,6 +586,7 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
         creation,
         ...(flags === undefined ? {} : { flags }),
         ...(connectMs === undefined ? {} : { timeoutMs: connectMs }),
+        ...(tls === undefined ? {} : { tls }),
       });
       opened.messages.onFrame(readsAnswers);
       opened.messages.onClose(() => {
@@ -897,6 +902,7 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
       ...(launch.host === undefined ? {} : { host: launch.host }),
       ...(launch.port === undefined ? {} : { port: launch.port }),
       ...(flags === undefined ? {} : { flags }),
+      ...(tls === undefined ? {} : { tls }),
     },
     {
       onConnection(peer, messages) {

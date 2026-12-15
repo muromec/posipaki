@@ -3,8 +3,16 @@
 // The other role of the same protocol: a socket arrives, the handshake runs with this side accepting, and what is
 // left is a channel of messages the caller owns. Every connection has its own handshake and its own channel; the
 // cookie is all they share.
+//
+// With `tls`, the socket is a TLS server socket and the frames are four-byte length fields from the first packet.
+// The peer certificate is checked after the TLS handshake, before the distribution handshake starts.
 
-import { createServer, type Server, type Socket } from "node:net";
+import { createServer, type Server as NetServer, type Socket } from "node:net";
+import {
+  createServer as createTlsServer,
+  type Server as TlsServer,
+  type TLSSocket,
+} from "node:tls";
 
 import type { Channel } from "posipaki/port";
 import { streamChannel } from "posipaki/port";
@@ -12,6 +20,7 @@ import { streamChannel } from "posipaki/port";
 import { wrapEpmdFrame } from "./frame.ts";
 import { accept, DEFAULT_TIMEOUT_MS, MANDATORY_FLAGS, type Peer } from "./handshake.ts";
 import { withMeaning, type WireMessage } from "./messages.ts";
+import { loadTls, peerRefusal, type ErlangTlsOptions } from "./tls.ts";
 
 export interface ListenOptions {
   /** The name this node answers to. */
@@ -26,13 +35,15 @@ export interface ListenOptions {
   readonly host?: string;
   /** The port to listen on. Default 0, which lets the OS pick one. */
   readonly port?: number;
+  /** TLS settings for the listener.  Omitted: the plaintext distribution protocol. */
+  readonly tls?: ErlangTlsOptions;
 }
 
 /** What a connection is handed to. */
 export interface ListenerHandlers {
   /** A connection whose handshake was proved, and the channel it carries. */
   onConnection(peer: Peer, messages: Channel<WireMessage>): void;
-  /** A connection this side refused: the cookie was wrong, or the wire was not what it should be. */
+  /** A connection this side refused: the cookie was wrong, the certificate was refused, or the wire was not what it should be. */
   onRefused?(error: Error): void;
 }
 
@@ -48,11 +59,14 @@ const CLOSE_GRACE_MS = 250;
 
 /** A node that accepts connections, and proves the cookie on each of them before handing it over. */
 export async function listen(options: ListenOptions, handlers: ListenerHandlers): Promise<Listener> {
-  const sockets = new Set<Socket>();
-  const server: Server = createServer((socket) => {
+  const sockets = new Set<Socket | TLSSocket>();
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const tls = options.tls === undefined ? null : loadTls(options.tls);
+
+  const accepted = (socket: Socket | TLSSocket): void => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
-    const frames = wrapEpmdFrame(streamChannel({ read: socket, write: socket }));
+    const frames = wrapEpmdFrame(streamChannel({ read: socket, write: socket }), tls === null ? 2 : 4);
     const messages = withMeaning(frames, "acceptor");
     void accept(
       { frames, messages },
@@ -61,7 +75,7 @@ export async function listen(options: ListenOptions, handlers: ListenerHandlers)
         cookie: options.cookie,
         creation: options.creation,
         flags: options.flags ?? MANDATORY_FLAGS,
-        timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        timeoutMs,
       },
     ).then(
       (peer) => handlers.onConnection(peer, messages),
@@ -70,7 +84,35 @@ export async function listen(options: ListenOptions, handlers: ListenerHandlers)
         socket.destroy();
       },
     );
-  });
+  };
+
+  let server: NetServer | TlsServer;
+  if (tls === null) {
+    server = createServer(accepted);
+  } else {
+    server = createTlsServer(
+      {
+        cert: tls.cert,
+        key: tls.key,
+        ca: tls.ca,
+        requestCert: true,
+        rejectUnauthorized: false,
+        handshakeTimeout: timeoutMs,
+      },
+      (socket) => {
+        const refusal = peerRefusal(socket, tls);
+        if (refusal !== null) {
+          handlers.onRefused?.(new Error(`tls: ${refusal}`));
+          socket.destroy();
+          return;
+        }
+        accepted(socket);
+      },
+    );
+    server.on("tlsClientError", (error: Error) => {
+      handlers.onRefused?.(new Error(`tls handshake failed: ${error.message}`));
+    });
+  }
 
   const port = await new Promise<number>((resolve, reject) => {
     server.on("error", reject);

@@ -56,6 +56,7 @@ export {
 } from "./epmd/epmd.ts";
 
 export { connect, open, type Connection, type ConnectionOptions } from "./connection/connection.ts";
+export { type ErlangTlsOptions, type TlsVerify } from "./connection/tls.ts";
 
 export { listen, type Listener, type ListenerHandlers, type ListenOptions } from "./connection/listen.ts";
 
