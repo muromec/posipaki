@@ -30,7 +30,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
-import { channelThrough, isProto } from "./channel.js";
+import { channelThrough, isProto, type Channel } from "./channel.js";
 import { json1Channel } from "./protocols/json1.js";
 import { lowBand } from "./process-ref.js";
 import { StreamStore } from "./stream.js";
@@ -125,6 +125,39 @@ async function* chunksOf(stream: NodeJS.ReadableStream, prefix = ""): AsyncItera
   }
 }
 
+/**
+ * One writer at a time on a channel that may carry octets beside its lines.
+ *
+ * A `$chunk` head and the octets it announces are two writes, and a frame written between them lands
+ * inside the run the reader is counting: the next line starts in the wrong place and the connection is
+ * lost.  A relay therefore queues every write — frame or segment — and the next starts only when the
+ * whole of the previous one is out.
+ */
+function orderedChannel(base: Channel): Channel {
+  let queue: Promise<void> = Promise.resolve();
+  const write = (work: () => Promise<void> | void): Promise<void> => {
+    const next = queue.then(work);
+    queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  };
+  const wrapped: Channel = {
+    send: (frame) => write(() => base.send(frame)),
+    onMessage: (handler) => base.onMessage(handler),
+    onClose: (handler) => base.onClose(handler),
+    close: () => base.close(),
+  };
+  if (base.sendSegment) {
+    wrapped.sendSegment = (frame, bytes) => write(() => base.sendSegment?.(frame, bytes));
+  }
+  if (base.onSegment) {
+    wrapped.onSegment = (handler) => base.onSegment?.(handler) ?? (() => {});
+  }
+  return wrapped;
+}
+
 /** Everything a payload printed into its pipes, up to the point they end: what a start that dies
  *  before its channel says about itself.  A stream cannot carry it — there is no connection yet. */
 
@@ -137,7 +170,7 @@ export async function runGateway(argv: string[] = process.argv.slice(2)): Promis
   // One channel on the client wire, and the ids this gateway speaks from: the low band, which neither
   // the client nor the payload allocates in, so a stream of its own cannot collide with one of theirs.
   // The store answers only for the streams it offered; everything else belongs to the far side.
-  const client = json1Channel(wire);
+  const client = orderedChannel(json1Channel(wire));
   const output = new StreamStore(client, "even", { ids: lowBand("even"), attach: false });
 
   let booted: GatewayBoot;
@@ -257,7 +290,7 @@ export async function runGateway(argv: string[] = process.argv.slice(2)): Promis
   // Relay frames, not lines: the gateway has streams of its own now — the payload's output — and one
   // the store claims is the gateway's, not the payload's business.  Everything else crosses unchanged.
   // `fifo` is settled by the race above: a start that failed took the exit path and never got here.
-  const payload = json1Channel(fifo as FifoUtf8NlineTransport);
+  const payload = orderedChannel(json1Channel(fifo as FifoUtf8NlineTransport));
   const fromClient = channelThrough(client, (frame) => output.handle(frame));
   const forward = (send: (frame: Record<string, unknown>) => unknown, frame: Record<string, unknown>): void => {
     void Promise.resolve(send(frame)).catch(() => {

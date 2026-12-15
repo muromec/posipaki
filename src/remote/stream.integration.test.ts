@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 
 import { remoteClient } from "./client.js";
+import { gatewayClient } from "./gateway-client.js";
 import { nextMessage } from "../testing/index.js";
 import { commandSpawner } from "./spawners/fifo-command.js";
 import type { Message } from "../types.js";
@@ -182,4 +183,66 @@ describe("streams across a process boundary", () => {
     expect(heard.bytes).toBe(bytes.length);
     await proc.stop();
   });
+});
+
+describe("streams through the gateway relay", () => {
+  const gateway = join(dirname(import.meta.url.slice(7)), "./gateway-cli.ts");
+
+  async function spawnThroughGateway<In extends Message, Out extends Message>() {
+    const actor = remoteClient<Record<string, unknown>, Record<string, unknown>, In, Out>(
+      "streamer",
+      gatewayClient({
+        name: "streamer",
+        entry: (command) => command,
+        gateway: { run: [process.argv[0]!, gateway] },
+        payload: { run: [process.argv[0]!, fixture] },
+      }),
+    );
+    return actor.spawn({});
+  }
+
+  it(
+    "reads a stream sent through the gateway, chunk by chunk",
+    async () => {
+      const proc = await spawnThroughGateway<Hash, Hashed>();
+      const chunks = 16;
+      const size = 4096;
+      const source = streamOf(chunks, size);
+
+      const answer = nextMessage(proc);
+      proc.send({ type: "HASH", file: source });
+      const heard = await answer;
+
+      expect(Buffer.from(heard.digest).toString("hex")).toBe(digestOf(chunks, size));
+      expect(heard.bytes).toBe(chunks * size);
+      expect(source.pulled).toBe(chunks);
+      await proc.stop();
+    },
+    30_000,
+  );
+
+  it(
+    "hands a stream back through the gateway, at the reader's pace",
+    async () => {
+      const proc = await spawnThroughGateway<Serve, Served>();
+      const chunks = 16;
+      const size = 4096;
+
+      const answer = nextMessage(proc);
+      proc.send({ type: "SERVE", chunks, size });
+      const heard = await answer;
+      const file = (await heard.file) as File;
+
+      const hash = createHash("sha256");
+      let read = 0;
+      for await (const chunk of file) {
+        hash.update(chunk);
+        read += chunk.length;
+      }
+      expect(read).toBe(chunks * size);
+      expect(hash.digest("hex")).toBe(digestOf(chunks, size));
+      await proc.stop();
+    },
+    30_000,
+  );
 });
