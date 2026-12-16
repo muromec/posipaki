@@ -214,6 +214,12 @@ export interface ErlangNode {
   locate(ref: NodeRef): Promise<number>;
   /** The process a pid names here, or null for a pid this node does not serve. */
   processOf(pid: PidTerm): AnyProcess | null;
+  /**
+   * Re-read the listener's TLS files and swap its secure context for future connections.
+   *
+   * Existing connections keep theirs.  A file that cannot be read or accepted leaves the old context in place.
+   */
+  reloadTls(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -957,6 +963,7 @@ export async function startNode(launch: NodeOptions): Promise<ErlangNode> {
     rpc,
     pidOf,
     processOf: servedBy,
+    reloadTls: () => listener.reloadTls(),
     kill: killOn,
     link: linkFrom,
     async unlink(from: PidTerm, to: PidTerm): Promise<void> {

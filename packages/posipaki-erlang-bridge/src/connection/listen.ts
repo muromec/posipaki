@@ -5,10 +5,12 @@
 // cookie is all they share.
 //
 // With `tls`, the socket is a TLS server socket and the frames are four-byte length fields from the first packet.
-// The peer certificate is checked after the TLS handshake, before the distribution handshake starts.
+// The peer certificate is checked after the TLS handshake, before the distribution handshake starts.  `reloadTls`
+// reads the same files again and swaps the server's secure context; existing connections keep theirs.
 
 import { createServer, type Server as NetServer, type Socket } from "node:net";
 import {
+  createSecureContext,
   createServer as createTlsServer,
   type Server as TlsServer,
   type TLSSocket,
@@ -20,7 +22,7 @@ import { streamChannel } from "posipaki/port";
 import { wrapEpmdFrame } from "./frame.ts";
 import { accept, DEFAULT_TIMEOUT_MS, MANDATORY_FLAGS, type Peer } from "./handshake.ts";
 import { withMeaning, type WireMessage } from "./messages.ts";
-import { loadTls, peerRefusal, type ErlangTlsOptions } from "./tls.ts";
+import { loadTls, peerRefusal, type LoadedTls, type ErlangTlsOptions } from "./tls.ts";
 
 export interface ListenOptions {
   /** The name this node answers to. */
@@ -51,6 +53,8 @@ export interface ListenerHandlers {
 export interface Listener {
   /** The port it is listening on. */
   readonly port: number;
+  /** Re-read the TLS files and swap the listener's context for future connections. */
+  reloadTls(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -61,12 +65,16 @@ const CLOSE_GRACE_MS = 250;
 export async function listen(options: ListenOptions, handlers: ListenerHandlers): Promise<Listener> {
   const sockets = new Set<Socket | TLSSocket>();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const tls = options.tls === undefined ? null : loadTls(options.tls);
+  let tls: LoadedTls | null = null;
+  let tlsServer: TlsServer | null = null;
 
   const accepted = (socket: Socket | TLSSocket): void => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
-    const frames = wrapEpmdFrame(streamChannel({ read: socket, write: socket }), tls === null ? 2 : 4);
+    const frames = wrapEpmdFrame(
+      streamChannel({ read: socket, write: socket }),
+      options.tls === undefined ? 2 : 4,
+    );
     const messages = withMeaning(frames, "acceptor");
     void accept(
       { frames, messages },
@@ -87,20 +95,23 @@ export async function listen(options: ListenOptions, handlers: ListenerHandlers)
   };
 
   let server: NetServer | TlsServer;
-  if (tls === null) {
+  if (options.tls === undefined) {
     server = createServer(accepted);
   } else {
-    server = createTlsServer(
+    const tlsOptions = options.tls;
+    tls = loadTls(tlsOptions);
+    const initial = tls;
+    const secured: TlsServer = createTlsServer(
       {
-        cert: tls.cert,
-        key: tls.key,
-        ca: tls.ca,
+        cert: initial.cert,
+        key: initial.key,
+        ca: initial.ca,
         requestCert: true,
         rejectUnauthorized: false,
         handshakeTimeout: timeoutMs,
       },
       (socket) => {
-        const refusal = peerRefusal(socket, tls);
+        const refusal = peerRefusal(socket, tls ?? initial);
         if (refusal !== null) {
           handlers.onRefused?.(new Error(`tls: ${refusal}`));
           socket.destroy();
@@ -109,7 +120,9 @@ export async function listen(options: ListenOptions, handlers: ListenerHandlers)
         accepted(socket);
       },
     );
-    server.on("tlsClientError", (error: Error) => {
+    server = secured;
+    tlsServer = secured;
+    secured.on("tlsClientError", (error: Error) => {
       handlers.onRefused?.(new Error(`tls handshake failed: ${error.message}`));
     });
   }
@@ -122,8 +135,30 @@ export async function listen(options: ListenOptions, handlers: ListenerHandlers)
     });
   });
 
+  const reloadTls = async (): Promise<void> => {
+    if (options.tls === undefined || tlsServer === null) {
+      throw new Error(`erlang tls: ${options.name} is not listening with TLS`);
+    }
+    // Read and validate before touching the running server: a bad file leaves the old context in place.
+    const next = loadTls(options.tls);
+    try {
+      createSecureContext({ cert: next.cert, key: next.key, ca: next.ca });
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new Error(`erlang tls: ${options.name} cannot use the new certificate: ${why}`);
+    }
+    try {
+      tlsServer.setSecureContext({ cert: next.cert, key: next.key, ca: next.ca });
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new Error(`erlang tls: ${options.name} could not install the new certificate: ${why}`);
+    }
+    tls = next;
+  };
+
   return {
     port,
+    reloadTls,
     close: async () => {
       // `end` rather than `destroy`: a frame written a moment before the close still has to arrive, and a
       // destroyed socket drops what is in flight. A node that does not take the last bytes is let go after a grace.

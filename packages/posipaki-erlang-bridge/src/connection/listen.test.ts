@@ -93,4 +93,9 @@ describe("listen", () => {
     // The accepting side names the same fact from its end, and that refusal is the trigger.
     expect(await refusedOnce).toContain("does not know the cookie");
   });
+
+  it("refuses a TLS reload on a plaintext listener", async () => {
+    const { listener } = await node();
+    await expect(listener.reloadTls()).rejects.toThrow(/not listening with TLS/);
+  });
 });

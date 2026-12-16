@@ -4,8 +4,10 @@
 // The test certificates are in fixtures/tls; the listener and the dialer here are the same pair the plaintext
 // connection tests use, with `tls` set.
 
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect as tlsConnect } from "node:tls";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -23,9 +25,11 @@ const FIXTURES = fileURLToPath(new URL("./fixtures/tls/", import.meta.url));
 const file = (name: string): string => `${FIXTURES}${name}`;
 
 const listeners: Listener[] = [];
+const tempDirs: string[] = [];
 
 afterEach(async () => {
   for (const listener of listeners.splice(0)) await listener.close();
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 const nothing = (): void => undefined;
@@ -216,5 +220,87 @@ describe("TLS connection", () => {
     expect(matchesName("CN=peer\nO=Example", ["CN=peer, O=Example"])).toBe(true);
     expect(matchesName("CN=peer\nO=Example", ["O=Example"])).toBe(true);
     expect(matchesName("CN=peer\nO=Example", ["other"])).toBe(false);
+  });
+});
+
+/** The leaf certificate the listener presents now. */
+function peerFingerprint(port: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = tlsConnect({
+      host: "127.0.0.1",
+      port,
+      ca: readFileSync(file("ca.crt")),
+      cert: readFileSync(file("client.crt")),
+      key: readFileSync(file("client.key")),
+      rejectUnauthorized: false,
+    });
+    socket.once("error", reject);
+    socket.once("secureConnect", () => {
+      const fingerprint = socket.getPeerCertificate().fingerprint256;
+      socket.destroy();
+      resolve(fingerprint);
+    });
+  });
+}
+
+describe("TLS reload", () => {
+  it("swaps the certificate on reload and keeps the old one when the new files are invalid", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "erlang-tls-reload-"));
+    tempDirs.push(dir);
+    copyFileSync(file("server.crt"), join(dir, "server.crt"));
+    copyFileSync(file("server.key"), join(dir, "server.key"));
+    const { listener } = await node(
+      serverTls({
+        certfile: join(dir, "server.crt"),
+        keyfile: join(dir, "server.key"),
+      }),
+    );
+    const before = await peerFingerprint(listener.port);
+
+    copyFileSync(file("stranger.crt"), join(dir, "server.crt"));
+    copyFileSync(file("stranger.key"), join(dir, "server.key"));
+    expect(await peerFingerprint(listener.port)).toBe(before);
+    await listener.reloadTls();
+    const after = await peerFingerprint(listener.port);
+    expect(after).not.toBe(before);
+
+    writeFileSync(join(dir, "server.crt"), "not a certificate", "utf-8");
+    await expect(listener.reloadTls()).rejects.toThrow(/cannot use the new certificate/);
+    expect(await peerFingerprint(listener.port)).toBe(after);
+
+    copyFileSync(file("server.crt"), join(dir, "server.crt"));
+    copyFileSync(file("stranger.key"), join(dir, "server.key"));
+    await expect(listener.reloadTls()).rejects.toThrow(/cannot use the new certificate/);
+    expect(await peerFingerprint(listener.port)).toBe(after);
+  });
+
+  it("reloads the allowlists for new peer checks", async () => {
+    const allowedSubjects = ["peer"];
+    const { listener } = await node(serverTls({ allowedSubjects }));
+    await expect(
+      open(listener.port, {
+        host: "127.0.0.1",
+        node: "posipaki",
+        cookie: COOKIE,
+        name: "probe@localhost",
+        creation: 7,
+        timeoutMs: 1_000,
+        tls: clientTls({ certfile: file("stranger.crt"), keyfile: file("stranger.key") }),
+      }),
+    ).rejects.toThrow();
+
+    allowedSubjects.push("stranger");
+    await listener.reloadTls();
+    const connection = await open(listener.port, {
+      host: "127.0.0.1",
+      node: "posipaki",
+      cookie: COOKIE,
+      name: "probe@localhost",
+      creation: 7,
+      timeoutMs: 1_000,
+      tls: clientTls({ certfile: file("stranger.crt"), keyfile: file("stranger.key") }),
+    });
+    expect(connection.peer).toMatchObject({ name: "posipaki@localhost" });
+    await connection.messages.close("done");
   });
 });

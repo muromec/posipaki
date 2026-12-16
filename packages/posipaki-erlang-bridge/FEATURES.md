@@ -32,6 +32,7 @@ their own two kinds.
 - Prove the cookie from either side: open a connection, or accept one.
 - Run the wire over TLS (Erlang's `inet_tls`): both sides present a certificate, verify the peer's chain, and check
   subject and issuer allowlists; the cookie handshake still runs inside.
+- Reload the listener's TLS certificate/key/CA and allowlists without restarting the node; existing connections stay.
 - Read and write the control messages a distribution message carries: send, registered send, exit, link, unlink, the
   three a monitor is made of, and a start with its answer.
 - Be a mapper for one host: take a registration, answer a lookup, and stop finding a name whose registration ended.

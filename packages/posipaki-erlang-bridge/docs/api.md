@@ -48,6 +48,11 @@ the plaintext wire's two until the ack. epmd itself is plaintext.
 The check runs after the TLS handshake and before the cookie handshake: with `verify_peer`, a peer without a trusted
 certificate is refused. The cookie is still proved inside TLS.
 
+`node.reloadTls()` (and `listener.reloadTls()`) re-reads the same three files, validates the new certificate/key/CA
+with `tls.createSecureContext`, and swaps the listener's secure context for future connections; existing
+connections keep theirs.  The allowlists are re-read from the options, a file that cannot be read or accepted
+rejects and leaves the old context in place, and calling it repeatedly is safe.
+
 `startNode({ ..., tls })`, `open(..., { tls })` and `listen({ ..., tls })` take the options directly. In the config
 layer, `ErlangConfig.tls` states them; when it is absent, `tlsFromEnv()` reads `POSIPAKI_TLS_CERTFILE`,
 `POSIPAKI_TLS_KEYFILE`, `POSIPAKI_TLS_CACERTFILE`, `POSIPAKI_TLS_VERIFY`, `POSIPAKI_TLS_ALLOWED_SUBJECTS` and

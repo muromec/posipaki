@@ -62,8 +62,8 @@ export function loadTls(options: ErlangTlsOptions): LoadedTls {
     key: readPem(options.keyfile, "key"),
     ca: readPem(options.cacertfile, "CA certificate"),
     verify,
-    allowedSubjects: options.allowedSubjects ?? [],
-    allowedIssuers: options.allowedIssuers ?? [],
+    allowedSubjects: [...(options.allowedSubjects ?? [])],
+    allowedIssuers: [...(options.allowedIssuers ?? [])],
   };
 }
 

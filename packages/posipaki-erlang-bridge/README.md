@@ -64,6 +64,10 @@ accept a full distinguished name or one of its values (`CN=signer`, or `signer`)
 after the TLS handshake and before the distribution handshake starts. On the Erlang side use
 `-proto_dist inet_tls -ssl_dist_optfile <file>` with `certfile`, `keyfile`, `cacertfile` and `verify_peer`.
 
+The listener keeps its start-up certificate until reloaded: call `await node.reloadTls()` (or `listener.reloadTls()`)
+after replacing the files. It validates the new PEM/key pair before swapping the TLS context, leaves the old
+context in place on failure, and does not interrupt existing connections.
+
 ## What a handler is handed
 
 A process this node delivers to gets the term as a value: `<<"back">>` a `Uint8Array`, an Erlang string a JS `string`, an
