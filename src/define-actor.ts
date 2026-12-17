@@ -111,8 +111,9 @@ export function defineActor<
 >(
   config: ActorConfig<Args, InternalState, InMsg, OutMsg, Methods, Handlers, ReflectionMethods>,
 ): ActorDefinition<Args, InternalState, InMsg, OutMsg, ReflectionMethods> {
-  const actorCtxMap = new Map<
-    symbol,
+  // Weakly keyed by the process itself: a stopped process must not keep its context (and state) alive.
+  const actorCtxMap = new WeakMap<
+    object,
     ActorContext<Args, InternalState, InMsg, OutMsg, Methods, Handlers, ReflectionMethods>
   >();
 
@@ -206,7 +207,7 @@ export function defineActor<
           return child;
         },
       };
-      actorCtxMap.set(ctx.id, actorCtx);
+      actorCtxMap.set(ctx.self, actorCtx);
       /**
        * Lifecycle hooks are the actor's own control flow: if one throws, the
        * state machine is half-applied, so the error is fatal — `onError` still
@@ -360,7 +361,7 @@ export function defineActor<
     proc: ReflectableProcess,
     reflectionMethods: ReflectionMethods | undefined,
   ): void {
-    const actorCtx = actorCtxMap.get(proc.id);
+    const actorCtx = actorCtxMap.get(proc);
     if (actorCtx) {
       // One object under two names: the surface the handle exposes as
       // `$reflection` and the one the actor's own hooks see as `reflection`.

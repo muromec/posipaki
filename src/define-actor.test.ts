@@ -236,3 +236,33 @@ describe("spawn with opts", () => {
     expect(proc.state!.x).toBe(1);
   });
 });
+
+// lib is ES2018; the runtime has WeakRef (ES2021).
+declare class WeakRef<T extends object> {
+  constructor(target: T);
+  deref(): T | undefined;
+}
+
+describe("retention", () => {
+  it("lets a stopped actor's state be collected while its definition is alive", async () => {
+    const rt = globalThis as { Bun?: { gc(force: boolean): void }; gc?: () => void };
+    if (rt.Bun?.gc === undefined && rt.gc === undefined) return; // no forced collection here
+    const actor = defineActor({
+      setup: (data: Record<string, unknown>) => data,
+      handlers: {},
+    });
+    const ref = await (async () => {
+      const data = {};
+      const proc = await actor.spawn(data);
+      await proc.stop();
+      return new WeakRef(data);
+    })();
+    await new Promise((resolve) => setTimeout(resolve, 0)); // let the exit path finish before forcing a collection
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      rt.Bun?.gc(true);
+      rt.gc?.();
+    }
+    expect(ref.deref()).toBeUndefined();
+  });
+});

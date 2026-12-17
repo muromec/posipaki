@@ -690,6 +690,13 @@ export class AsyncProcess<
       // Mutate in place so ctx.children (a live reference) stays consistent.
       const idx = this.children.findIndex((p) => p.id === sender.fromId);
       if (idx >= 0) this.children.splice(idx, 1);
+      const unsub = this.pvtAdoptUnsubs.get(sender.fromId);
+      if (unsub) {
+        this.pvtAdoptUnsubs.delete(sender.fromId);
+        // Deferred: this runs inside the child's subscriber loop, and splicing that list would skip
+        // the subscribers after this one.
+        queueMicrotask(unsub);
+      }
       const orphans = (msg as ExitMessage).orphans;
       if (orphans && orphans.length > 0) {
         this.orphans.push(...orphans);

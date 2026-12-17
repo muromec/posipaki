@@ -444,6 +444,37 @@ describe("message channel & linking", () => {
 
     expect(unsubSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("child exit releases the adopt subscription", async () => {
+    const child = spawnAsync(childFn, "child")(null);
+    await child.ready();
+
+    const realSubscribe = child.subscribe.bind(child);
+    let unsubscribed = 0;
+    vi.spyOn(child, "subscribe").mockImplementation(((channel: string, cb: unknown) => {
+      const unsub = realSubscribe(channel as "message", cb as never);
+      return () => {
+        unsubscribed += 1;
+        unsub();
+      };
+    }) as never);
+
+    const parentFn: AsyncProcessFn<null, null, Message, Message> = async function* (ctx) {
+      yield null;
+      ctx.adopt(child);
+      const [msg, _sender] = yield null; // wait for STOP
+    };
+    const parent = spawnAsync(parentFn, "parent")(null);
+    await parent.ready();
+    expect(parent.children.length).toBe(1);
+
+    child.send({ type: "POKE" });
+    await child.wait();
+    await Promise.resolve(); // the release is a microtask queued after the EXIT subscribers
+
+    expect(parent.children.length).toBe(0);
+    expect(unsubscribed).toBe(1);
+  });
 });
 
 describe("forceStop", () => {

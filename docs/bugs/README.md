@@ -3,7 +3,7 @@
 > One file per bug.  Active bugs live in this directory, fixed ones in `FIXED/`.
 > The table below is the index; keep it current when a bug is filed or fixed.
 
-**Next free id: BUG-014.**
+**Next free id: BUG-015.**
 
 ## Index
 
@@ -22,6 +22,7 @@
 | BUG-011 | [A wire closed by its own side tells no one](BUG-011-a-wire-closed-by-its-own-side-tells-no-one.md) | 🔴 HIGH | fixed in tree, unreleased |
 | BUG-012 | [A durable actor with an empty log refuses its first request](FIXED/BUG-012-a-durable-actor-with-an-empty-log-refuses-its-first-request.md) | 🔴 HIGH | fixed in tree, unreleased |
 | BUG-013 | [A hook that throws after the first yield leaves the process half alive](FIXED/BUG-013-a-hook-that-throws-after-the-first-yield-leaves-the-process-half-alive.md) | 🟡 MEDIUM | fixed in tree, unreleased |
+| BUG-014 | [Stopped actors retain state, and exited children keep their adopt subscription](FIXED/BUG-014-stopped-actors-retain-state-and-exited-children-their-subscription.md) | 🟡 MEDIUM | fixed in tree, unreleased |
 
 ## Filing one
 
