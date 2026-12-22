@@ -7,7 +7,7 @@
 import type { Channel } from "./channel.js";
 
 /** What a mapper returns when a value has nothing to say in the other vocabulary. */
-export const SKIP = Symbol('skip');
+export const SKIP: unique symbol = Symbol.for('posipaki:skip');
 
 /**
  * A channel of `I` over a channel of `O`.

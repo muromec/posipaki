@@ -24,7 +24,7 @@ export function noteCopy(registry: Record<symbol, unknown>, version: string): st
     registry[LOADED] = { version } satisfies Loaded;
     return null;
   }
-  return `posipaki: another copy is loaded in this process (${first.version} and ${version}); its symbols and classes are not the first copy's, so a plugin must not bundle its own posipaki`;
+  return `posipaki: another copy is loaded in this process (${first.version} and ${version}). Keep posipaki external (a peer dependency) instead of inlining it — copies do not share symbols or classes.`;
 }
 
 const doubled = noteCopy(globalThis as unknown as Record<symbol, unknown>, LIB_VERSION);

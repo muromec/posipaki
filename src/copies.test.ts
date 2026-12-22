@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { noteCopy } from "./copies.js";
+import { SKIP } from "./port/map.js";
 import { LIB_VERSION } from "./version.js";
 
 const LOADED = Symbol.for("posipaki:loaded");
@@ -18,6 +19,11 @@ describe("copying posipaki into one process", () => {
     const warning = noteCopy(registry, "0.2.0");
     expect(warning).toContain("0.1.0");
     expect(warning).toContain("0.2.0");
+    expect(warning).toContain("external");
+  });
+
+  it("keeps the port skip sentinel registered too", () => {
+    expect(SKIP).toBe(Symbol.for("posipaki:skip"));
   });
 
   it("records this copy when the library is imported", () => {
