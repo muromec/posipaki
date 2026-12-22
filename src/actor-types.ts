@@ -265,7 +265,7 @@ export type AnyConfig = ActorConfig<
 // ── stop propagation sentinel ────────────────────────────────────────────
 
 /** Returned by onMessage hooks to prevent further dispatch. */
-export const STOP_SENTINEL = Symbol("posipaki.stopPropagation");
+export const STOP_SENTINEL: unique symbol = Symbol.for("posipaki.stopPropagation");
 
 /** Type-safe sentinel for short-circuiting onMessage hooks. */
 export const stopPropagation = (): typeof STOP_SENTINEL => STOP_SENTINEL;
@@ -277,7 +277,7 @@ export const stopPropagation = (): typeof STOP_SENTINEL => STOP_SENTINEL;
  * Without this an observing handler (the bundled debug logger is one) silently
  * turns a broken lifecycle hook into a survivor with nothing left to do.
  */
-export const PROPAGATE_SENTINEL = Symbol("posipaki.propagateError");
+export const PROPAGATE_SENTINEL: unique symbol = Symbol.for("posipaki.propagateError");
 
 /** Type-safe sentinel for an onError handler that did not handle the error. */
 export const propagateError = (): typeof PROPAGATE_SENTINEL => PROPAGATE_SENTINEL;
@@ -295,7 +295,7 @@ export type OrphanDecision = "adopt" | "force-stop" | "unparent" | "leave";
 // ── plugin types ─────────────────────────────────────────────────────────
 
 /** The plugin's own answer to "do children inherit me".  A symbol, so no plugin property can collide with it. */
-const INHERITABLE: unique symbol = Symbol("posipaki:inheritable");
+const INHERITABLE: unique symbol = Symbol.for("posipaki:inheritable");
 
 /** A plugin, and what it says about travelling to children. */
 export interface InheritablePlugin {
