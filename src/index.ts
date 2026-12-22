@@ -6,6 +6,7 @@
  * @module
  */
 
+import "./copies.js";
 import { Process, spawn } from "./process.js";
 import { runDispatch } from "./util.js";
 import { AsyncProcess, spawnAsync, runDispatchAsync, isProcess } from "./process.async.js";
