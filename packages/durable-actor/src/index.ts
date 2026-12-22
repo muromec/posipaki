@@ -41,7 +41,7 @@ export { makeDurableActor, reasonOf, type AuthoritativeArgs, type AuthoritativeP
 
 export { vacuum, vacuumProcess } from './vacuum';
 
-export { openDurableLog, type DurableLog, type DurableLogOptions } from './durable-log';
+export { addRecord, openDurableLog, type DurableLogOptions } from './durable-log';
 
 export {
   makeDurableProxyActor,

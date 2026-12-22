@@ -110,17 +110,17 @@ await vacuumProcess(authority);                          // the same, with an id
 
 `vacuum(spec, state)` is pure; `vacuumProcess(proc)` asks an authority and waits for the answer.
 
-## A durable log
+## Starting a durable log
 
-`openDurableLog(spec, log, options?)` wraps one authority and its log channel in the verbs a caller uses: `add(request)`
-waits for the record and rejects with the spec's refusal, `vacuum()` rewrites the log, `state` is the fold,
-`subscribe(handler)` is called when it changes, and `stop()` ends the process. Pass `spawn` to start the actor through
-a fork in the caller's own tree; without it the actor is spawned at the root.
+`openDurableLog(spec, log, options?)` starts an authority over the log and waits until the log is folded, answering
+its process handle. Pass `spawn` to start it through a fork in the caller's own tree; without it the actor is spawned
+at the root. `addRecord(proc, request)` waits for the record and rejects with the spec's refusal; `vacuumProcess(proc)`
+rewrites the log. The fold is `proc.state?.state`, and watching, publishing and stopping are the process's own.
 
 ```ts
 const counter = await openDurableLog(counterSpec, log, { name: 'counter' });
-await counter.add({ n: 2, by: 'me' });
-await counter.vacuum();
+await addRecord(counter, { n: 2, by: 'me' });
+await vacuumProcess(counter);
 ```
 
 ## What this is not
